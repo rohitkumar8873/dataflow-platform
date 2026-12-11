@@ -3,6 +3,7 @@ import Card from '../components/ui/Card'
 import StatCard from '../components/ui/StatCard'
 import StatusBadge from '../components/ui/StatusBadge'
 import { navigationItems } from '../config/navigation'
+import BackendStatus from '../components/BackendStatus'
 
 const CURRENT_PHASE = 2
 
@@ -28,7 +29,7 @@ function OverviewPage() {
           dashboards and AI.
         </p>
       </div>
-
+        <BackendStatus />
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         {stats.map((stat) => (
           <StatCard key={stat.label} {...stat} />
