@@ -1,0 +1,38 @@
+import { NavLink } from 'react-router-dom'
+import { Workflow } from 'lucide-react'
+import { navigationItems } from '../config/navigation'
+
+function Sidebar() {
+  return (
+    <aside className="w-64 shrink-0 bg-slate-900 text-slate-300 flex flex-col">
+      {/* Brand */}
+      <div className="h-16 flex items-center gap-2 px-6 border-b border-slate-800">
+        <Workflow className="h-6 w-6 text-indigo-400" />
+        <span className="text-lg font-semibold text-white">DataFlow</span>
+      </div>
+
+      {/* Links generated from navigation config */}
+      <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+        {navigationItems.map(({ path, label, icon: Icon }) => (
+          <NavLink
+            key={path}
+            to={path}
+            end={path === '/'}
+            className={({ isActive }) =>
+              `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                isActive ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800 hover:text-white'
+              }`
+            }
+          >
+            <Icon className="h-5 w-5" />
+            {label}
+          </NavLink>
+        ))}
+      </nav>
+
+      <div className="p-4 text-xs text-slate-500 border-t border-slate-800">v0.1.0 · Local</div>
+    </aside>
+  )
+}
+
+export default Sidebar
