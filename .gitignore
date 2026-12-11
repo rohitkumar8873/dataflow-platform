@@ -1,0 +1,18 @@
+# ---------- Python ----------
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# ---------- Node / React ----------
+node_modules/
+dist/
+
+# ---------- Secrets (NEVER commit) ----------
+.env
+.env.*
+!.env.example
+
+# ---------- OS / editor ----------
+.DS_Store
+*.log
