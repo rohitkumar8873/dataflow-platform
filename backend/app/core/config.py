@@ -28,7 +28,9 @@ class Settings(BaseSettings):
     databricks_gold_schema: str = "gold"
     databricks_metadata_schema: str = "metadata"
     databricks_uploads_table: str = "file_uploads"
-    
+    databricks_bronze_config_table: str = "bronze_sources"
+    databricks_workspace_dir: str = "/Shared/dataflow"
+    databricks_bronze_pipeline_name: str = "dataflow_bronze"
     # File upload rules (override in .env, no code change needed)
     upload_max_mb: int = 50
     upload_allowed_extensions: str = "csv,json,xlsx,parquet"
