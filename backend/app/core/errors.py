@@ -1,6 +1,7 @@
 """Turn exceptions into clean JSON responses: {"detail": "..."}."""
 
 import logging
+import requests
 
 from databricks.sdk.errors import DatabricksError
 from fastapi import FastAPI, Request
@@ -44,3 +45,17 @@ def register_exception_handlers(app: FastAPI) -> None:
 
         logger.exception("Unexpected Databricks error on %s %s", request.method, request.url.path)
         return _error(502, f"Databricks error: {exc}")
+    
+    @app.exception_handler(requests.exceptions.Timeout)
+    async def databricks_timeout(request: Request, exc: requests.exceptions.Timeout) -> JSONResponse:
+        logging.getLogger(__name__).warning("Databricks timeout on %s: %s", request.url.path, exc)
+        return _error(
+            504,
+            "Databricks took too long to respond. The action may still have started; "
+            "check its status before retrying.",
+        )
+
+    @app.exception_handler(requests.exceptions.ConnectionError)
+    async def databricks_unreachable(request: Request, exc: requests.exceptions.ConnectionError) -> JSONResponse:
+        logging.getLogger(__name__).warning("Databricks unreachable on %s: %s", request.url.path, exc)
+        return _error(503, "Can't reach Databricks. Check your internet connection and DATABRICKS_HOST.")
