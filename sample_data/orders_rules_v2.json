@@ -1,0 +1,20 @@
+{
+  "primary_keys": ["order_id"],
+  "columns": [
+    {"name": "order_date", "cast": "date", "date_formats": ["yyyy-MM-dd", "dd/MM/yyyy"]},
+    {"name": "status", "trim": true, "case": "upper", "value_map": {"SHIPPED": "IN_TRANSIT", "RETURNED": "REFUNDED"}},
+    {"name": "product", "trim": true},
+    {"name": "unit_price", "cast": "decimal(18,2)", "fill_null": "0", "rename_to": "price_inr"},
+    {"name": "_rescued_data", "drop": true}
+  ],
+  "derived_columns": [
+    {"name": "total_amount", "expression": "quantity * price_inr"},
+    {"name": "price_band", "expression": "CASE WHEN price_inr >= 10000 THEN 'HIGH' WHEN price_inr >= 1000 THEN 'MEDIUM' ELSE 'LOW' END"}
+  ],
+  "row_filter": "status != 'CANCELLED'",
+  "expectations": [
+    {"name": "positive_quantity", "condition": "quantity > 0", "action": "quarantine"},
+    {"name": "price_present", "condition": "price_inr > 0", "action": "warn"},
+    {"name": "valid_order_date", "condition": "order_date IS NOT NULL", "action": "drop"}
+  ]
+}
