@@ -124,3 +124,13 @@ def execute_statement(statement: str, parameters: dict | None = None) -> None:
     with _connect(settings) as connection:
         with connection.cursor() as cursor:
             cursor.execute(statement, parameters or {})
+            
+
+def query_rows(statement: str, parameters: dict | None = None, max_rows: int = 1000) -> list[dict]:
+    """Run a SELECT with :named parameters and return rows as dicts."""
+    settings = get_settings()
+    with _connect(settings) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(statement, parameters or {})
+            names = [col[0] for col in cursor.description]
+            return [dict(zip(names, row)) for row in cursor.fetchmany(max_rows)]
