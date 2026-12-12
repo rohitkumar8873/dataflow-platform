@@ -1,11 +1,17 @@
 from app.services.bronze_service import bronze_config_table
 from app.services.databricks_service import run_statements
 from app.services.upload_service import uploads_table
-
+from app.core.config import get_settings
+from app.services.databricks_service import quote_identifier
 
 def main():
     uploads = uploads_table()
     bronze = bronze_config_table()
+    s = get_settings()
+    silver = ".".join(
+        quote_identifier(p)
+        for p in (s.databricks_catalog, s.databricks_metadata_schema, s.databricks_silver_config_table)
+    )
     print(f"Creating {uploads} and {bronze} ...")
     run_statements([
         f"""
@@ -33,6 +39,18 @@ def main():
           created_at TIMESTAMP,
           updated_at TIMESTAMP
         ) COMMENT 'Which sources the Bronze pipeline ingests, and how'
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS {silver} (
+          source_name STRING NOT NULL,
+          bronze_table STRING NOT NULL,
+          target_table STRING NOT NULL,
+          quarantine_table STRING NOT NULL,
+          config_json STRING COMMENT 'Rules + compiled select expressions',
+          enabled BOOLEAN,
+          created_at TIMESTAMP,
+          updated_at TIMESTAMP
+        ) COMMENT 'Silver cleaning rules per source'
         """,
     ])
     print("Done.")
