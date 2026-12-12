@@ -1,16 +1,24 @@
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     """Application settings, loaded from environment variables or backend/.env."""
 
+    # --- App ---
     app_name: str = "DataFlow API"
     app_version: str = "0.1.0"
     environment: str = "development"
-    # Comma-separated list of frontend URLs allowed to call this API
     cors_origins: str = "http://localhost:5173"
+
+    # --- Databricks ---
+    databricks_host: str = ""
+    databricks_token: SecretStr = SecretStr("")
+    databricks_warehouse_id: str = ""
+    databricks_catalog: str = "dataflow"
+    databricks_query_timeout_seconds: int = 120
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -21,6 +29,23 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def databricks_configured(self) -> bool:
+        return bool(
+            self.databricks_host
+            and self.databricks_token.get_secret_value()
+            and self.databricks_warehouse_id
+        )
+
+    @property
+    def databricks_server_hostname(self) -> str:
+        """Host without https:// and trailing slash, as the SQL connector expects."""
+        return self.databricks_host.replace("https://", "").replace("http://", "").rstrip("/")
+
+    @property
+    def databricks_http_path(self) -> str:
+        return f"/sql/1.0/warehouses/{self.databricks_warehouse_id}"
 
 
 @lru_cache
