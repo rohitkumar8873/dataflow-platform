@@ -1,4 +1,6 @@
 from fastapi import APIRouter
+from typing import get_args
+from app.schemas.silver import ActionType, CaseType, CastType
 
 from app.schemas.silver import SilverConfigRequest
 from app.services import silver_service
@@ -24,3 +26,13 @@ def preview(source_name: str, body: SilverConfigRequest):
 @router.put("/sources/{source_name}")
 def save_config(source_name: str, body: SilverConfigRequest):
     return silver_service.save_config(source_name, body)
+
+@router.get("/options")
+def rule_options():
+    """Allowed values for the rule editor, read from the Pydantic types (single source of truth)."""
+    return {
+        "cast_types": list(get_args(CastType)),
+        "case_options": list(get_args(CaseType)),
+        "actions": list(get_args(ActionType)),
+        "date_format_examples": ["yyyy-MM-dd", "dd/MM/yyyy", "MM/dd/yyyy", "yyyy-MM-dd HH:mm:ss"],
+    }
