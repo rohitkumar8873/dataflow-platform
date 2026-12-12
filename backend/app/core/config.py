@@ -13,12 +13,20 @@ class Settings(BaseSettings):
     environment: str = "development"
     cors_origins: str = "http://localhost:5173"
 
-    # --- Databricks ---
+    # --- Databricks connection ---
     databricks_host: str = ""
     databricks_token: SecretStr = SecretStr("")
     databricks_warehouse_id: str = ""
-    databricks_catalog: str = "dataflow"
     databricks_query_timeout_seconds: int = 120
+
+    # --- Unity Catalog layout (override any of these in .env) ---
+    databricks_catalog: str = "dataflow"
+    databricks_landing_schema: str = "landing"
+    databricks_landing_volume: str = "raw_files"
+    databricks_bronze_schema: str = "bronze"
+    databricks_silver_schema: str = "silver"
+    databricks_gold_schema: str = "gold"
+    databricks_metadata_schema: str = "metadata"
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -46,6 +54,24 @@ class Settings(BaseSettings):
     @property
     def databricks_http_path(self) -> str:
         return f"/sql/1.0/warehouses/{self.databricks_warehouse_id}"
+
+    @property
+    def databricks_schemas(self) -> dict[str, str]:
+        """Schema name -> description, for every schema the platform needs."""
+        return {
+            self.databricks_landing_schema: "Landing zone with the volume for raw uploaded files",
+            self.databricks_bronze_schema: "Bronze layer - raw ingested data with audit columns",
+            self.databricks_silver_schema: "Silver layer - cleaned and validated data",
+            self.databricks_gold_schema: "Gold layer - business aggregations",
+            self.databricks_metadata_schema: "Framework metadata - source configs, transformations, audit history",
+        }
+
+    @property
+    def landing_volume_path(self) -> str:
+        return (
+            f"/Volumes/{self.databricks_catalog}/"
+            f"{self.databricks_landing_schema}/{self.databricks_landing_volume}"
+        )
 
 
 @lru_cache
