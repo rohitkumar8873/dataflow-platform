@@ -1,0 +1,48 @@
+from fastapi import APIRouter, status
+
+from app.core.config import get_settings
+from app.schemas.catalog import CreateCatalogRequest, CreateSchemaRequest
+from app.services import catalog_service, databricks_service
+
+router = APIRouter(prefix="/api/databricks", tags=["Databricks"])
+
+
+@router.get("/status")
+def databricks_status():
+    """Is Databricks configured and reachable? Never returns the token."""
+    settings = get_settings()
+    if not settings.databricks_configured:
+        return {"configured": False}
+    return {
+        "configured": True,
+        "host": settings.databricks_host,
+        "user": databricks_service.get_current_user(),
+        "warehouse": databricks_service.get_warehouse_info(),
+        "default_catalog": settings.databricks_catalog,
+        "landing_volume_path": settings.landing_volume_path,
+    }
+
+
+@router.get("/catalogs")
+def get_catalogs():
+    return catalog_service.list_catalogs()
+
+
+@router.post("/catalogs", status_code=status.HTTP_201_CREATED)
+def create_catalog(request: CreateCatalogRequest):
+    return catalog_service.create_catalog(request.name, request.comment)
+
+
+@router.get("/catalogs/{catalog}/schemas")
+def get_schemas(catalog: str):
+    return catalog_service.list_schemas(catalog)
+
+
+@router.post("/catalogs/{catalog}/schemas", status_code=status.HTTP_201_CREATED)
+def create_schema(catalog: str, request: CreateSchemaRequest):
+    return catalog_service.create_schema(catalog, request.name, request.comment)
+
+
+@router.get("/catalogs/{catalog}/schemas/{schema}/volumes")
+def get_volumes(catalog: str, schema: str):
+    return catalog_service.list_volumes(catalog, schema)

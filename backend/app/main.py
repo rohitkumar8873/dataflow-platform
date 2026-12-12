@@ -1,10 +1,16 @@
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.routers import health
+from app.core.errors import register_exception_handlers
+from app.core.logging_config import setup_logging
+from app.routers import databricks, health
 
 settings = get_settings()
+setup_logging()
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title=settings.app_name,
@@ -12,7 +18,6 @@ app = FastAPI(
     version=settings.app_version,
 )
 
-# Allow the React frontend (different origin) to call this API from the browser
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
@@ -21,8 +26,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Register module routers
+register_exception_handlers(app)
+
 app.include_router(health.router)
+app.include_router(databricks.router)
+
+logger.info("%s v%s started (environment=%s)", settings.app_name, settings.app_version, settings.environment)
 
 
 @app.get("/", tags=["Root"])
