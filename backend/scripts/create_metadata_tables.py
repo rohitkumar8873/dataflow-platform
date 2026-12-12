@@ -1,18 +1,23 @@
-from app.services.bronze_service import bronze_config_table
-from app.services.databricks_service import run_statements
-from app.services.upload_service import uploads_table
 from app.core.config import get_settings
-from app.services.databricks_service import quote_identifier
+from app.services.bronze_service import bronze_config_table
+from app.services.databricks_service import query_rows, quote_identifier, run_statements
+from app.services.upload_service import uploads_table
+
+
+def metadata_table(name: str) -> str:
+    """Full, quoted name of a table in the metadata schema (all parts from settings)."""
+    s = get_settings()
+    return ".".join(quote_identifier(p) for p in (s.databricks_catalog, s.databricks_metadata_schema, name))
+
 
 def main():
+    s = get_settings()
     uploads = uploads_table()
     bronze = bronze_config_table()
-    s = get_settings()
-    silver = ".".join(
-        quote_identifier(p)
-        for p in (s.databricks_catalog, s.databricks_metadata_schema, s.databricks_silver_config_table)
-    )
-    print(f"Creating {uploads} and {bronze} ...")
+    silver = metadata_table(s.databricks_silver_config_table)
+    gold = metadata_table(s.databricks_gold_config_table)
+
+    print(f"Creating {uploads}, {bronze}, {silver} and {gold} ...")
     run_statements([
         f"""
         CREATE TABLE IF NOT EXISTS {uploads} (
@@ -52,7 +57,21 @@ def main():
           updated_at TIMESTAMP
         ) COMMENT 'Silver cleaning rules per source'
         """,
+        f"""
+        CREATE TABLE IF NOT EXISTS {gold} (
+          gold_name STRING NOT NULL,
+          target_table STRING NOT NULL,
+          config_json STRING COMMENT 'Aggregation rules + compiled SQL',
+          enabled BOOLEAN,
+          created_at TIMESTAMP,
+          updated_at TIMESTAMP
+        ) COMMENT 'Gold aggregation definitions'
+        """,
     ])
+
+    schema = ".".join(quote_identifier(p) for p in (s.databricks_catalog, s.databricks_metadata_schema))
+    tables = [r["tableName"] for r in query_rows(f"SHOW TABLES IN {schema}")]
+    print("Metadata tables:", ", ".join(sorted(tables)))
     print("Done.")
 
 
