@@ -1,0 +1,284 @@
+import { useEffect, useState } from 'react'
+import GoldPreview from '../components/gold/GoldPreview'
+import RuleListEditor from '../components/silver/RuleListEditor'
+import { Choice, Dropdown, TextField } from '../components/ui/FormControls'
+import { getGoldOptions, getSilverTables, listGoldTables, previewGold, saveGoldTable } from '../services/goldService'
+import { configFromForm, emptyForm, emptyMeasure, formFromConfig } from '../utils/goldRules'
+
+const field = 'w-full rounded border border-gray-300 px-3 py-2 text-sm'
+const card = 'space-y-4 rounded-lg border bg-white p-4'
+const label = 'block text-sm font-medium'
+
+// A labelled dropdown of plain string values
+function Pick({ id, text, value, values, onChange, placeholder }) {
+  return (
+    <div>
+      <label className={label} htmlFor={id}>
+        {text}
+      </label>
+      <Dropdown id={id} className={field} value={value} onChange={(e) => onChange(e.target.value)}>
+        {placeholder && <Choice value="">{placeholder}</Choice>}
+        {values.map((v) => (
+          <Choice key={v} value={v}>
+            {v}
+          </Choice>
+        ))}
+      </Dropdown>
+    </div>
+  )
+}
+
+export default function GoldPage() {
+  const [tables, setTables] = useState([]) // Silver tables with their columns
+  const [saved, setSaved] = useState([]) // saved Gold configs
+  const [options, setOptions] = useState(null)
+  const [form, setForm] = useState(emptyForm())
+  const [busy, setBusy] = useState('') // '' | 'loading' | 'preview' | 'save'
+  const [result, setResult] = useState(null)
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+
+  const loadSaved = () => listGoldTables().then(setSaved)
+
+  // Once: Silver tables, saved Gold tables and the allowed functions
+  useEffect(() => {
+    setBusy('loading')
+    Promise.all([getSilverTables(), listGoldTables(), getGoldOptions()])
+      .then(([silver, gold, opts]) => {
+        setTables(silver)
+        setSaved(gold)
+        setOptions(opts)
+      })
+      .catch((e) => setError(e.message))
+      .finally(() => setBusy(''))
+  }, [])
+
+  const columnsOf = (name) => tables.find((t) => t.name === name)?.columns.map((c) => c.name) || []
+  const baseColumns = columnsOf(form.base)
+  const joinColumns = form.useJoin ? columnsOf(form.join.source) : []
+  // Every column the Gold table can use (base table first, like the backend)
+  const allColumns = [...new Set([...baseColumns, ...joinColumns])].filter((c) => !c.startsWith('_'))
+
+  // Any edit makes the last dry run out of date
+  const update = (changes) => {
+    setForm((current) => ({ ...current, ...changes }))
+    setResult(null)
+    setNotice('')
+  }
+  const updateJoin = (changes) => update({ join: { ...form.join, ...changes } })
+
+  const toggleGroupBy = (column) =>
+    update({
+      groupBy: form.groupBy.includes(column) ? form.groupBy.filter((c) => c !== column) : [...form.groupBy, column],
+    })
+
+  const openSaved = (name) => {
+    const item = saved.find((s) => s.gold_name === name)
+    setError('')
+    update(item ? formFromConfig(item.gold_name, item.config) : emptyForm())
+  }
+
+  const run = async (kind) => {
+    setBusy(kind)
+    setError('')
+    setNotice('')
+    try {
+      const config = configFromForm(form)
+      if (kind === 'preview') {
+        setResult(await previewGold(config))
+      } else {
+        const out = await saveGoldTable(form.name.trim(), config)
+        setResult(out.preview)
+        setNotice(`Saved as ${out.target_table}. Run the pipeline on the Bronze Layer page to build it.`)
+        loadSaved()
+      }
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  if (busy === 'loading') return <p className="text-gray-500">Loading Silver tables…</p>
+
+  return (
+    <div className="space-y-6">
+      <p className="text-gray-600">
+        Build a business summary from Silver tables: pick a table, optionally join another, choose how to group and
+        what to calculate, dry-run it, then save. The pipeline builds the Gold table from the saved config.
+      </p>
+
+      {tables.length === 0 && !error && (
+        <p className="rounded bg-yellow-50 p-3 text-sm text-yellow-800">
+          No Silver tables yet. Save Silver rules and run the pipeline first.
+        </p>
+      )}
+
+      <section className={card}>
+        <h2 className="text-lg font-semibold">1. Gold table</h2>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Pick
+            id="gold-open"
+            text="Open a saved Gold table"
+            value={saved.some((s) => s.gold_name === form.name) ? form.name : ''}
+            values={saved.map((s) => s.gold_name)}
+            placeholder="New Gold table…"
+            onChange={openSaved}
+          />
+          <div>
+            <label className={label} htmlFor="gold-name">
+              Name
+            </label>
+            <TextField
+              id="gold-name"
+              className={field}
+              placeholder="e.g. sales_by_city"
+              value={form.name}
+              onChange={(e) => update({ name: e.target.value })}
+            />
+            <p className="mt-1 text-xs text-gray-500">Letters, numbers and _ only. Saving an existing name updates it.</p>
+          </div>
+        </div>
+      </section>
+
+      <section className={card}>
+        <h2 className="text-lg font-semibold">2. Data</h2>
+        <Pick
+          id="gold-base"
+          text="Base Silver table"
+          value={form.base}
+          values={tables.map((t) => t.name)}
+          placeholder="Choose a Silver table…"
+          onChange={(base) => update({ base, groupBy: [], measures: [] })}
+        />
+        <button
+          type="button"
+          className="text-sm text-indigo-700 hover:underline disabled:opacity-50"
+          disabled={!form.base}
+          onClick={() => update({ useJoin: !form.useJoin, groupBy: [], measures: [] })}
+        >
+          {form.useJoin ? '− Remove join' : '+ Join another Silver table'}
+        </button>
+        {form.useJoin && (
+          <div className="grid gap-4 md:grid-cols-4">
+            <Pick
+              id="gold-join"
+              text="Join table"
+              value={form.join.source}
+              values={tables.map((t) => t.name).filter((n) => n !== form.base)}
+              placeholder="Choose…"
+              onChange={(source) => updateJoin({ source, right_key: '' })}
+            />
+            <Pick
+              id="gold-left-key"
+              text={`Key in ${form.base}`}
+              value={form.join.left_key}
+              values={baseColumns}
+              placeholder="Choose…"
+              onChange={(left_key) => updateJoin({ left_key })}
+            />
+            <Pick
+              id="gold-right-key"
+              text={`Key in ${form.join.source || 'join table'}`}
+              value={form.join.right_key}
+              values={joinColumns}
+              placeholder="Choose…"
+              onChange={(right_key) => updateJoin({ right_key })}
+            />
+            <Pick
+              id="gold-how"
+              text="Join type"
+              value={form.join.how}
+              values={options?.join_types || []}
+              onChange={(how) => updateJoin({ how })}
+            />
+          </div>
+        )}
+      </section>
+
+      {form.base && options && (
+        <>
+          <section className={card}>
+            <h2 className="text-lg font-semibold">3. Group by</h2>
+            <p className="text-xs text-gray-500">One Gold row per combination of these columns. Click to select.</p>
+            <div className="flex flex-wrap gap-2">
+              {allColumns.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className={`rounded-full border px-3 py-1 text-sm ${
+                    form.groupBy.includes(c)
+                      ? 'border-indigo-600 bg-indigo-600 text-white'
+                      : 'border-gray-300 text-gray-700 hover:bg-gray-50'
+                  }`}
+                  onClick={() => toggleGroupBy(c)}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className={card}>
+            <h2 className="text-lg font-semibold">4. Measures</h2>
+            <p className="text-xs text-gray-500">
+              What to calculate per group. sum and avg need a number column; count_distinct counts unique values.
+            </p>
+            <RuleListEditor
+              items={form.measures}
+              fields={[
+                { key: 'name', placeholder: 'result_name', width: 'w-48' },
+                { key: 'func', options: options.functions, width: 'w-40' },
+                { key: 'column', options: allColumns, width: 'w-48' },
+              ]}
+              onChange={(measures) => update({ measures })}
+              newItem={() => emptyMeasure(allColumns[0])}
+              addLabel="Add measure"
+              emptyText="No measures yet. Add at least one."
+            />
+          </section>
+
+          <section className={card}>
+            <h2 className="text-lg font-semibold">5. Filter</h2>
+            <TextField
+              className={field}
+              placeholder="Optional, e.g. status = 'DELIVERED' (applied before grouping)"
+              value={form.filter}
+              onChange={(e) => update({ filter: e.target.value })}
+            />
+          </section>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              className="rounded border border-indigo-600 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+              disabled={!!busy}
+              onClick={() => run('preview')}
+            >
+              {busy === 'preview' ? 'Running dry run…' : 'Dry run'}
+            </button>
+            <button
+              type="button"
+              className="rounded bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+              disabled={!!busy || !form.name.trim()}
+              onClick={() => run('save')}
+            >
+              {busy === 'save' ? 'Checking and saving…' : 'Save Gold table'}
+            </button>
+            <span className="text-xs text-gray-500">Dry run writes nothing. Save needs a name and checks again first.</span>
+          </div>
+        </>
+      )}
+
+      {error && <p className="whitespace-pre-wrap rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {notice && <p className="rounded bg-green-50 p-3 text-sm text-green-700">{notice}</p>}
+
+      {result && (
+        <section className={card}>
+          <h2 className="text-lg font-semibold">Dry run result</h2>
+          <GoldPreview result={result} />
+        </section>
+      )}
+    </div>
+  )
+}

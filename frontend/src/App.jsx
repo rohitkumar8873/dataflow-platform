@@ -9,6 +9,7 @@ import FileUploadPage from './pages/FileUploadPage'
 import DataSourcesPage from './pages/DataSourcesPage'
 import BronzePage from './pages/BronzePage'
 import SilverPage from './pages/SilverPage'
+import GoldPage from './pages/GoldPage'
 
 // Modules that have a real page. Anything not listed shows the placeholder.
 const pageComponents = {
@@ -18,6 +19,7 @@ const pageComponents = {
   '/sources': DataSourcesPage,
   '/bronze': BronzePage,
   '/silver': SilverPage,
+  '/gold': GoldPage,
 }
 
 function App() {

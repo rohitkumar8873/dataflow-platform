@@ -1,0 +1,16 @@
+import apiClient from './apiClient'
+
+// Gold queries run on the SQL warehouse, which can be slow to wake up
+const SLOW = { timeout: 120000 }
+const SAVE = { timeout: 300000 }
+
+export const getGoldOptions = () => apiClient.get('/api/gold/options').then((r) => r.data)
+
+export const getSilverTables = () => apiClient.get('/api/gold/silver-tables', SLOW).then((r) => r.data)
+
+export const listGoldTables = () => apiClient.get('/api/gold/tables', SLOW).then((r) => r.data)
+
+export const previewGold = (config) => apiClient.post('/api/gold/preview', config, SLOW).then((r) => r.data)
+
+export const saveGoldTable = (name, config) =>
+  apiClient.put(`/api/gold/tables/${encodeURIComponent(name)}`, config, SAVE).then((r) => r.data)
