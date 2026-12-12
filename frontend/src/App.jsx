@@ -5,10 +5,13 @@ import NotFoundPage from './pages/NotFoundPage'
 import OverviewPage from './pages/OverviewPage'
 import { navigationItems } from './config/navigation'
 import SettingsPage from './pages/SettingsPage'
+import FileUploadPage from './pages/FileUploadPage'
+
 
 // Modules that have a real page. Anything not listed shows the placeholder.
 const pageComponents = {
   '/': OverviewPage,
+  '/upload': FileUploadPage,
   '/settings': SettingsPage,
 }
 
