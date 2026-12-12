@@ -4,10 +4,12 @@ import PlaceholderPage from './pages/PlaceholderPage'
 import NotFoundPage from './pages/NotFoundPage'
 import OverviewPage from './pages/OverviewPage'
 import { navigationItems } from './config/navigation'
+import SettingsPage from './pages/SettingsPage'
 
 // Modules that have a real page. Anything not listed shows the placeholder.
 const pageComponents = {
   '/': OverviewPage,
+  '/settings': SettingsPage,
 }
 
 function App() {

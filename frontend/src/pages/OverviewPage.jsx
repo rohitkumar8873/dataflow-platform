@@ -5,7 +5,7 @@ import StatusBadge from '../components/ui/StatusBadge'
 import { navigationItems } from '../config/navigation'
 import BackendStatus from '../components/BackendStatus'
 
-const CURRENT_PHASE = 2
+const CURRENT_PHASE = 3
 
 // KPI definitions. Values become live as each phase is built.
 const stats = [
