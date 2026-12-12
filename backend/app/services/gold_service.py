@@ -147,3 +147,17 @@ def get_config(name: str) -> dict:
     if not rows:
         raise ValueError(f"No Gold table named '{name}' has been saved yet.")
     return _row_to_config(rows[0])
+
+# ---------- Silver tables for the UI pickers ----------
+def silver_tables() -> list[dict]:
+    from app.services import silver_service
+
+    tables = []
+    for cfg in silver_service.list_configs():
+        name = cfg["source_name"]
+        try:
+            cols = silver_columns(name)
+        except ValueError:
+            continue  # rules saved, but the pipeline hasn't built the table yet
+        tables.append({"name": name, "columns": [{"name": c, "type": t} for c, t in cols.items()]})
+    return tables

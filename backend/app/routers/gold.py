@@ -1,0 +1,39 @@
+from typing import get_args
+
+from fastapi import APIRouter
+
+from app.schemas.gold import AggFunc, GoldConfigRequest, JoinType
+from app.services import gold_service
+
+router = APIRouter(prefix="/api/gold", tags=["gold"])
+
+
+@router.get("/options")
+def rule_options():
+    """Allowed values for the Gold editor, read from the Pydantic types (single source of truth)."""
+    return {"functions": list(get_args(AggFunc)), "join_types": list(get_args(JoinType))}
+
+
+@router.get("/silver-tables")
+def silver_tables():
+    return gold_service.silver_tables()
+
+
+@router.get("/tables")
+def list_configs():
+    return gold_service.list_configs()
+
+
+@router.get("/tables/{gold_name}")
+def get_config(gold_name: str):
+    return gold_service.get_config(gold_name)
+
+
+@router.post("/preview")
+def preview(body: GoldConfigRequest):
+    return gold_service.preview(body)
+
+
+@router.put("/tables/{gold_name}")
+def save_config(gold_name: str, body: GoldConfigRequest):
+    return gold_service.save_config(gold_name, body)
