@@ -1,19 +1,27 @@
 # ruff: noqa: F821  -- `spark` is provided by the Databricks pipeline runtime
-"""DataFlow generic Bronze pipeline (Lakeflow Spark Declarative Pipelines).
+"""DataFlow metadata-driven pipeline (Lakeflow Spark Declarative Pipelines).
 
-Reads the enabled sources from the Bronze config table and defines one streaming
-table per source. Nothing source-specific is hardcoded in this file.
+Bronze: one streaming table per enabled source in bronze_sources (Auto Loader).
+Silver: one materialized view (+ optional quarantine view) per enabled row in silver_configs.
+Gold:   one materialized view per enabled row in gold_configs.
+Nothing source-specific is hardcoded in this file; all rules come from the metadata tables.
 """
 import json
 import re
 
 from pyspark import pipelines as dp
 from pyspark.sql import functions as F
+from pyspark.sql.window import Window
 
 CONFIG_TABLE = spark.conf.get("dataflow.bronze_config_table")
+SILVER_CONFIG_TABLE = spark.conf.get("dataflow.silver_config_table", "")
+GOLD_CONFIG_TABLE = spark.conf.get("dataflow.gold_config_table", "")
 UNSAFE_CHARS = re.compile(r"[^0-9a-zA-Z_]+")
 
 
+# ======================================================================
+# Bronze layer (Phase 5): raw files -> streaming tables
+# ======================================================================
 def clean_column(name: str) -> str:
     """'Unit Price ($)' -> 'unit_price' so every column is a valid Delta name."""
     cleaned = UNSAFE_CHARS.sub("_", name.strip()).strip("_").lower()
@@ -46,20 +54,14 @@ def define_bronze_table(source: dict) -> None:
         return df.withColumnsRenamed(renames)
 
 
-# One streaming table per enabled source in the metadata table
 for row in spark.read.table(CONFIG_TABLE).where("enabled = true").collect():
     define_bronze_table(row.asDict())
-    
-    
+
+
 # ======================================================================
-# Silver layer (Phase 6): metadata-driven, built from dataflow.metadata.silver_configs
+# Silver layer (Phase 6): rules from silver_configs
 # The backend already compiled and dry-ran every rule; this code only applies them.
 # ======================================================================
-from pyspark.sql.window import Window
-
-SILVER_CONFIG_TABLE = spark.conf.get("dataflow.silver_config_table", "")
-
-
 def build_silver_df(cfg: dict, compiled: dict):
     """cleaned -> derived -> deduped -> final (same steps as the backend preview)."""
     df = spark.read.table(cfg["bronze_table"]).selectExpr(*compiled["select_exprs"])
@@ -113,3 +115,18 @@ def define_silver_tables(cfg: dict) -> None:
 if SILVER_CONFIG_TABLE:
     for row in spark.read.table(SILVER_CONFIG_TABLE).where("enabled = true").collect():
         define_silver_tables(row.asDict())
+
+
+# ======================================================================
+# Gold layer (Phase 7): aggregations from gold_configs
+# The SQL was compiled, validated and dry-run by the backend before it was saved.
+# ======================================================================
+def define_gold_table(target_table: str, sql: str) -> None:
+    @dp.materialized_view(name=target_table, comment="Gold aggregation built from DataFlow metadata")
+    def gold():
+        return spark.sql(sql)
+
+
+if GOLD_CONFIG_TABLE:
+    for row in spark.read.table(GOLD_CONFIG_TABLE).where("enabled = true").collect():
+        define_gold_table(row["target_table"], json.loads(row["config_json"])["sql"])

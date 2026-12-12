@@ -17,6 +17,8 @@ def bronze_pipeline_spec(source_path: str) -> dict:
     s = get_settings()
     config_table = f"{s.databricks_catalog}.{s.databricks_metadata_schema}.{s.databricks_bronze_config_table}"
     silver_config_table = f"{s.databricks_catalog}.{s.databricks_metadata_schema}.{s.databricks_silver_config_table}"
+    gold_config_table = f"{s.databricks_catalog}.{s.databricks_metadata_schema}.{s.databricks_gold_config_table}"
+
     return {
         "name": s.databricks_bronze_pipeline_name,
         "catalog": s.databricks_catalog,
@@ -28,6 +30,7 @@ def bronze_pipeline_spec(source_path: str) -> dict:
                "configuration": {
             "dataflow.bronze_config_table": config_table,
             "dataflow.silver_config_table": silver_config_table,
+            "dataflow.gold_config_table": gold_config_table,
         },
     }
 
