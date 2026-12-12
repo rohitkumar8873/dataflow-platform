@@ -7,6 +7,7 @@ import { navigationItems } from './config/navigation'
 import SettingsPage from './pages/SettingsPage'
 import FileUploadPage from './pages/FileUploadPage'
 import DataSourcesPage from './pages/DataSourcesPage'
+import BronzePage from './pages/BronzePage'
 
 // Modules that have a real page. Anything not listed shows the placeholder.
 const pageComponents = {
@@ -14,6 +15,7 @@ const pageComponents = {
   '/upload': FileUploadPage,
   '/settings': SettingsPage,
   '/sources': DataSourcesPage,
+  '/bronze': BronzePage,
 }
 
 function App() {

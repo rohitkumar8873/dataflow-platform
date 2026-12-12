@@ -36,3 +36,7 @@ def run_pipeline(body: RunPipelineRequest):
 @router.get("/pipeline/status")
 def pipeline_status(update_id: str | None = Query(None)):
     return pipeline_service.get_bronze_status(update_id)
+
+@router.get("/tables/{source_name}/preview")
+def preview_table(source_name: str, limit: int = Query(50, ge=1, le=500)):
+    return bronze_service.preview_table(source_name, limit)

@@ -103,3 +103,24 @@ def set_enabled(source_name: str, enabled: bool) -> dict:
         {"enabled": enabled, "name": source_name.lower()},
     )
     return {"source_name": source_name.lower(), "enabled": enabled}
+
+def preview_table(source_name: str, limit: int = 50) -> dict:
+    quote_identifier(source_name)
+    name = source_name.lower()
+    s = get_settings()
+    table = ".".join(quote_identifier(p) for p in (s.databricks_catalog, s.databricks_bronze_schema, name))
+    try:
+        count = databricks_service.query_rows(f"SELECT COUNT(*) AS row_count FROM {table}")[0]["row_count"]
+        rows = databricks_service.query_rows(
+            f"SELECT * FROM {table} ORDER BY _ingested_at DESC LIMIT {int(limit)}"
+        )
+    except Exception as exc:
+        if "TABLE_OR_VIEW_NOT_FOUND" in str(exc):
+            raise ValueError(f"Bronze table for '{name}' doesn't exist yet. Run the pipeline first.") from exc
+        raise
+    return {
+        "table": target_table_name(name),
+        "row_count": count,
+        "columns": list(rows[0].keys()) if rows else [],
+        "rows": rows,
+    }
