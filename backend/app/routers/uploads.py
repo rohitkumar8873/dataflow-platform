@@ -1,0 +1,47 @@
+from fastapi import APIRouter, File, Form, Query, UploadFile
+
+from app.core.config import get_settings
+from app.services import file_service, upload_service
+
+router = APIRouter(prefix="/api/uploads", tags=["uploads"])
+
+
+@router.get("/config")
+def upload_config():
+    """Upload rules for the frontend, so React never hardcodes them."""
+    settings = get_settings()
+    return {
+        "allowed_extensions": settings.upload_allowed_extensions_list,
+        "max_mb": settings.upload_max_mb,
+        "preview_rows": settings.upload_preview_rows,
+    }
+
+
+@router.post("/preview")
+def preview_upload(file: UploadFile = File(...)):
+    settings = get_settings()
+    # Read at most limit + 1 bytes: enough to detect "too big" without loading a huge file
+    data = file.file.read(settings.upload_max_bytes + 1)
+    ext = file_service.validate_upload(file.filename, len(data))
+    preview = file_service.build_preview(data, ext)
+    return {
+        "original_filename": file.filename,
+        "filename": file_service.sanitize_filename(file.filename),
+        "extension": ext,
+        "size_bytes": len(data),
+        **preview,
+    }
+    
+@router.post("", status_code=201)
+def upload_file(
+    file: UploadFile = File(...),
+    source_name: str = Form(..., min_length=1, max_length=100, pattern=r"^[A-Za-z_][A-Za-z0-9_]*$"),
+):
+    settings = get_settings()
+    data = file.file.read(settings.upload_max_bytes + 1)
+    return upload_service.save_upload(data, file.filename, source_name)
+
+
+@router.get("")
+def list_uploads(limit: int = Query(50, ge=1, le=200)):
+    return upload_service.list_uploads(limit)

@@ -27,7 +27,13 @@ class Settings(BaseSettings):
     databricks_silver_schema: str = "silver"
     databricks_gold_schema: str = "gold"
     databricks_metadata_schema: str = "metadata"
-
+    databricks_uploads_table: str = "file_uploads"
+    
+    # File upload rules (override in .env, no code change needed)
+    upload_max_mb: int = 50
+    upload_allowed_extensions: str = "csv,json,xlsx,parquet"
+    upload_preview_rows: int = 20
+    
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -72,6 +78,18 @@ class Settings(BaseSettings):
             f"/Volumes/{self.databricks_catalog}/"
             f"{self.databricks_landing_schema}/{self.databricks_landing_volume}"
         )
+        
+    @property
+    def upload_max_bytes(self) -> int:
+        return self.upload_max_mb * 1024 * 1024
+
+    @property
+    def upload_allowed_extensions_list(self) -> list[str]:
+        return [
+            ext.strip().lower().lstrip(".")
+            for ext in self.upload_allowed_extensions.split(",")
+            if ext.strip()
+        ]
 
 
 @lru_cache

@@ -116,3 +116,11 @@ def run_statements(statements: list[str]) -> None:
             for statement in statements:
                 logger.info("Executing: %s", statement)
                 cursor.execute(statement)
+                
+
+def execute_statement(statement: str, parameters: dict | None = None) -> None:
+    """Run one INSERT/UPDATE statement. Values go in :named parameters, never string formatting."""
+    settings = get_settings()
+    with _connect(settings) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(statement, parameters or {})
