@@ -16,6 +16,7 @@ PIPELINE_DIR = Path(__file__).resolve().parents[2] / "pipelines"  # backend/pipe
 def bronze_pipeline_spec(source_path: str) -> dict:
     s = get_settings()
     config_table = f"{s.databricks_catalog}.{s.databricks_metadata_schema}.{s.databricks_bronze_config_table}"
+    silver_config_table = f"{s.databricks_catalog}.{s.databricks_metadata_schema}.{s.databricks_silver_config_table}"
     return {
         "name": s.databricks_bronze_pipeline_name,
         "catalog": s.databricks_catalog,
@@ -24,7 +25,10 @@ def bronze_pipeline_spec(source_path: str) -> dict:
         "continuous": False,  # triggered runs, so compute stops when a run ends
         "channel": "CURRENT",
         "libraries": [pipelines.PipelineLibrary(file=pipelines.FileLibrary(path=source_path))],
-        "configuration": {"dataflow.bronze_config_table": config_table},
+               "configuration": {
+            "dataflow.bronze_config_table": config_table,
+            "dataflow.silver_config_table": silver_config_table,
+        },
     }
 
 
