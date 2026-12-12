@@ -1,0 +1,12 @@
+{
+  "base": "orders",
+  "join": {"source": "customers", "left_key": "customer_id", "right_key": "customer_id", "how": "left"},
+  "group_by": ["city", "category"],
+  "measures": [
+    {"name": "order_count", "func": "count", "column": "order_id"},
+    {"name": "revenue", "func": "sum", "column": "total_amount"},
+    {"name": "avg_order_value", "func": "avg", "column": "total_amount"},
+    {"name": "customer_count", "func": "count_distinct", "column": "customer_id"}
+  ],
+  "filter": "status = 'DELIVERED'"
+}
