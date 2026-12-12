@@ -89,3 +89,61 @@ def compile_config(config: GoldConfigRequest) -> dict:
     if group_exprs:
         sql += f" GROUP BY {', '.join(group_exprs)}"
     return {**config.model_dump(), "sql": sql}
+
+# ---------- Dry run (count + sample rows) ----------
+def _sample(sql: str) -> dict:
+    total = databricks_service.query_rows(f"SELECT count(*) AS row_count FROM ({sql}) AS g")[0]["row_count"]
+    rows = databricks_service.query_rows(f"{sql} ORDER BY 1 LIMIT {SAMPLE_ROWS}")
+    return {"row_count": total, "rows": rows}
+
+
+def preview(config: GoldConfigRequest) -> dict:
+    sql = compile_config(config)["sql"]
+    return {"sql": sql, **_sample(sql)}
+
+
+# ---------- Save and read configs ----------
+def save_config(name: str, config: GoldConfigRequest) -> dict:
+    name = name.lower()
+    quote_identifier(name)  # rejects unsafe names
+    compiled = compile_config(config)
+    result = {"sql": compiled["sql"], **_sample(compiled["sql"])}  # proves the SQL runs before saving
+
+    record = {"gold_name": name, "target_table": gold_table(name), "config_json": json.dumps(compiled)}
+    databricks_service.execute_statement(
+        f"""
+        MERGE INTO {gold_config_table()} AS t
+        USING (SELECT :gold_name AS gold_name, :target_table AS target_table, :config_json AS config_json) AS s
+        ON t.gold_name = s.gold_name
+        WHEN MATCHED THEN UPDATE SET
+          target_table = s.target_table, config_json = s.config_json,
+          enabled = true, updated_at = current_timestamp()
+        WHEN NOT MATCHED THEN INSERT
+          (gold_name, target_table, config_json, enabled, created_at, updated_at)
+          VALUES (s.gold_name, s.target_table, s.config_json, true, current_timestamp(), current_timestamp())
+        """,
+        record,
+    )
+    return {**record, "config": compiled, "preview": result}
+
+
+def _row_to_config(row: dict) -> dict:
+    row = dict(row)
+    row["config"] = json.loads(row.pop("config_json") or "{}")
+    return row
+
+
+def list_configs() -> list[dict]:
+    rows = databricks_service.query_rows(f"SELECT * FROM {gold_config_table()} ORDER BY gold_name")
+    return [_row_to_config(r) for r in rows]
+
+
+def get_config(name: str) -> dict:
+    name = name.lower()
+    quote_identifier(name)
+    rows = databricks_service.query_rows(
+        f"SELECT * FROM {gold_config_table()} WHERE gold_name = :name", {"name": name}
+    )
+    if not rows:
+        raise ValueError(f"No Gold table named '{name}' has been saved yet.")
+    return _row_to_config(rows[0])
