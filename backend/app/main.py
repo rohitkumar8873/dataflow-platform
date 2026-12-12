@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging_config import setup_logging
-from app.routers import databricks, health,uploads,sources,bronze
+from app.routers import databricks, health,uploads,sources,bronze,silver
 
 settings = get_settings()
 setup_logging()
@@ -33,6 +33,7 @@ app.include_router(databricks.router)
 app.include_router(uploads.router)
 app.include_router(sources.router)
 app.include_router(bronze.router)
+app.include_router(silver.router)
 
 logger.info("%s v%s started (environment=%s)", settings.app_name, settings.app_version, settings.environment)
 
