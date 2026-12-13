@@ -13,6 +13,7 @@ import GoldPage from './pages/GoldPage'
 import DashboardPage from './pages/DashboardPage'
 import AssistantPage from './pages/AssistantPage'
 import MonitoringPage from './pages/MonitoringPage'
+import AuthGate from './components/auth/AuthGate'
 
 // Modules that have a real page. Anything not listed shows the placeholder.
 const pageComponents = {
@@ -30,27 +31,30 @@ const pageComponents = {
 
 function App() {
   return (
-    <Routes>
-      <Route element={<MainLayout />}>
-        {navigationItems.map((item) => {
-          const Page = pageComponents[item.path]
-          return (
-            <Route
-              key={item.path}
-              path={item.path}
-              element={
-                Page ? (
-                  <Page />
-                ) : (
-                  <PlaceholderPage title={item.label} description={item.description} phase={item.phase} />
-                )
-              }
-            />
-          )
-        })}
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
-    </Routes>
+    // AuthGate shows the login screen first when the backend has a password set
+    <AuthGate>
+      <Routes>
+        <Route element={<MainLayout />}>
+          {navigationItems.map((item) => {
+            const Page = pageComponents[item.path]
+            return (
+              <Route
+                key={item.path}
+                path={item.path}
+                element={
+                  Page ? (
+                    <Page />
+                  ) : (
+                    <PlaceholderPage title={item.label} description={item.description} phase={item.phase} />
+                  )
+                }
+              />
+            )
+          })}
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
+    </AuthGate>
   )
 }
 

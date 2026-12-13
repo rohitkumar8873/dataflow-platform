@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { clearToken, getToken, LOGOUT_EVENT } from './authToken'
 
 // One configured Axios instance for the whole app
 const apiClient = axios.create({
@@ -7,10 +8,23 @@ const apiClient = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
+// Attach the login token (if there is one) to every request
+apiClient.interceptors.request.use((config) => {
+  const token = getToken()
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+
 // Turn every failure into a clear, human-readable Error
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
+    // Token missing or expired: go back to the login screen (but not for a wrong password)
+    if (error.response?.status === 401 && !error.config?.url?.includes('/api/auth/')) {
+      clearToken()
+      window.dispatchEvent(new Event(LOGOUT_EVENT))
+    }
+
     const detail = error.response?.data?.detail
     let message
     if (Array.isArray(detail)) {
@@ -22,7 +36,7 @@ apiClient.interceptors.response.use(
     } else if (error.response) {
       message = `Request failed with status ${error.response.status}.`
     } else {
-      message = 'Cannot reach the backend. Is FastAPI running on port 8000?'
+      message = 'Cannot reach the backend. It may be starting up; try again in a minute.'
     }
     return Promise.reject(new Error(message))
   },
