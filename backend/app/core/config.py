@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     databricks_gold_config_table: str = "gold_configs"
     databricks_dashboard_config_table: str = "dashboards"
     ai_model_endpoint: str = "databricks-llama-4-maverick"
+
     # File upload rules (override in .env, no code change needed)
     upload_max_mb: int = 50
     upload_allowed_extensions: str = "csv,json,xlsx,parquet"
@@ -58,7 +59,7 @@ class Settings(BaseSettings):
             and self.databricks_warehouse_id
         )
     # AI assistant (Phase 9): a Databricks Foundation Model endpoint, called only from the backend
-    ai_model_endpoint: str = "databricks-meta-llama-3-3-70b-instruct"
+    # ai_model_endpoint: str = "databricks-meta-llama-3-3-70b-instruct"
     ai_max_rows: int = 200
     ai_query_timeout_seconds: int = 30
 
