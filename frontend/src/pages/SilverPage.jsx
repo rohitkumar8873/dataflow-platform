@@ -32,16 +32,21 @@ export default function SilverPage() {
       .catch((e) => setError(e.message))
   }, [])
 
+  // Picking a source clears the old one's form and results (in the event, not in the effect)
+  const chooseSource = (name) => {
+    setSource(name)
+    setLoading(Boolean(name))
+    setError('')
+    setNotice('')
+    setResult(null)
+    setForm(null)
+  }
+
   // Whenever the source changes: load its Bronze columns + saved rules (if any).
   // `active` ignores a slow answer for a source the user has already switched away from.
   useEffect(() => {
     if (!source) return
     let active = true
-    setLoading(true)
-    setError('')
-    setNotice('')
-    setResult(null)
-    setForm(null)
     getSilverSource(source)
       .then((data) => {
         if (!active) return
@@ -95,7 +100,7 @@ export default function SilverPage() {
         <label className="block text-sm font-medium" htmlFor="silver-source">
           Source
         </label>
-        <Dropdown id="silver-source" className={field} value={source} onChange={(e) => setSource(e.target.value)}>
+        <Dropdown id="silver-source" className={field} value={source} onChange={(e) => chooseSource(e.target.value)}>
           <Choice value="">Choose a Bronze source…</Choice>
           {sources.map((s) => (
             <Choice key={s.source_name} value={s.source_name}>

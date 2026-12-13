@@ -33,7 +33,7 @@ export default function GoldPage() {
   const [saved, setSaved] = useState([]) // saved Gold configs
   const [options, setOptions] = useState(null)
   const [form, setForm] = useState(emptyForm())
-  const [busy, setBusy] = useState('') // '' | 'loading' | 'preview' | 'save'
+  const [busy, setBusy] = useState('loading') // '' | 'loading' | 'preview' | 'save'
   const [result, setResult] = useState(null)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -42,7 +42,6 @@ export default function GoldPage() {
 
   // Once: Silver tables, saved Gold tables and the allowed functions
   useEffect(() => {
-    setBusy('loading')
     Promise.all([getSilverTables(), listGoldTables(), getGoldOptions()])
       .then(([silver, gold, opts]) => {
         setTables(silver)
