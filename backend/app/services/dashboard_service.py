@@ -75,3 +75,62 @@ def chart_sql(chart: ChartSpec) -> str:
 def chart_data(chart: ChartSpec) -> dict:
     sql = chart_sql(chart)
     return {"sql": sql, "rows": databricks_service.query_rows(sql)}
+
+# ---------- Save, list, load and delete dashboards ----------
+def _clean_name(name: str) -> str:
+    name = name.lower()
+    quote_identifier(name)  # rejects unsafe names
+    return name
+
+
+def save_dashboard(name: str, dashboard: DashboardRequest) -> dict:
+    name = _clean_name(name)
+    for chart in dashboard.charts:
+        chart_sql(chart)  # checks every chart's table and columns before saving
+    record = {"dashboard_name": name, "config_json": dashboard.model_dump_json()}
+    databricks_service.execute_statement(
+        f"""
+        MERGE INTO {dashboard_config_table()} AS t
+        USING (SELECT :dashboard_name AS dashboard_name, :config_json AS config_json) AS s
+        ON t.dashboard_name = s.dashboard_name
+        WHEN MATCHED THEN UPDATE SET config_json = s.config_json, updated_at = current_timestamp()
+        WHEN NOT MATCHED THEN INSERT (dashboard_name, config_json, created_at, updated_at)
+          VALUES (s.dashboard_name, s.config_json, current_timestamp(), current_timestamp())
+        """,
+        record,
+    )
+    return {"dashboard_name": name, **dashboard.model_dump()}
+
+
+def _row_to_dashboard(row: dict) -> dict:
+    return {
+        "dashboard_name": row["dashboard_name"],
+        "updated_at": row["updated_at"],
+        **json.loads(row["config_json"] or '{"charts": []}'),
+    }
+
+
+def list_dashboards() -> list[dict]:
+    rows = databricks_service.query_rows(
+        f"SELECT dashboard_name, config_json, updated_at FROM {dashboard_config_table()} ORDER BY dashboard_name"
+    )
+    return [_row_to_dashboard(r) for r in rows]
+
+
+def get_dashboard(name: str) -> dict:
+    rows = databricks_service.query_rows(
+        f"SELECT dashboard_name, config_json, updated_at FROM {dashboard_config_table()} WHERE dashboard_name = :name",
+        {"name": _clean_name(name)},
+    )
+    if not rows:
+        raise ValueError(f"No dashboard named '{name}'.")
+    return _row_to_dashboard(rows[0])
+
+
+def delete_dashboard(name: str) -> dict:
+    name = _clean_name(name)
+    get_dashboard(name)  # clear error if it doesn't exist
+    databricks_service.execute_statement(
+        f"DELETE FROM {dashboard_config_table()} WHERE dashboard_name = :name", {"name": name}
+    )
+    return {"deleted": name}
