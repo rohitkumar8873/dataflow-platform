@@ -8,8 +8,23 @@ export const getChartOptions = () => apiClient.get('/api/dashboards/options').th
 
 export const getGoldTables = () => apiClient.get('/api/dashboards/gold-tables', SLOW).then((r) => r.data)
 
-export const getChartData = (chart) => apiClient.post('/api/dashboards/chart-data', chart, SLOW).then((r) => r.data)
+// export const getChartData = (chart) => apiClient.post('/api/dashboards/chart-data', chart, SLOW).then((r) => r.data)
+// The Free Edition warehouse is tiny (2X-Small), so chart queries run one at a time instead of all at once.
+// The same chart asked for twice while still loading (React dev mode does this) shares one request.
+let queue = Promise.resolve()
+const inFlight = new Map()
 
+export function getChartData(chart) {
+  const key = JSON.stringify(chart)
+  if (!inFlight.has(key)) {
+    const request = queue.then(() => apiClient.post('/api/dashboards/chart-data', chart, SLOW)).then((r) => r.data)
+    queue = request.catch(() => {}) // a failed chart must not block the next one
+    const done = () => inFlight.delete(key)
+    request.then(done, done)
+    inFlight.set(key, request)
+  }
+  return inFlight.get(key)
+}
 export const listDashboards = () => apiClient.get('/api/dashboards', SLOW).then((r) => r.data)
 
 export const saveDashboard = (name, charts) =>

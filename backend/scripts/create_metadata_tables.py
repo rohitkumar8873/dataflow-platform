@@ -16,8 +16,8 @@ def main():
     bronze = bronze_config_table()
     silver = metadata_table(s.databricks_silver_config_table)
     gold = metadata_table(s.databricks_gold_config_table)
-
-    print(f"Creating {uploads}, {bronze}, {silver} and {gold} ...")
+    dashboards = metadata_table(s.databricks_dashboard_config_table)
+    print(f"Creating {uploads}, {bronze}, {silver}, {gold} and {dashboards} ...")
     run_statements([
         f"""
         CREATE TABLE IF NOT EXISTS {uploads} (
@@ -67,6 +67,15 @@ def main():
           updated_at TIMESTAMP
         ) COMMENT 'Gold aggregation definitions'
         """,
+        f"""
+        CREATE TABLE IF NOT EXISTS {dashboards} (
+          dashboard_name STRING NOT NULL,
+          config_json STRING,
+          created_at TIMESTAMP,
+          updated_at TIMESTAMP
+        )
+        COMMENT 'Saved dashboards: list of charts built from Gold tables'
+        """,
     ])
 
     schema = ".".join(quote_identifier(p) for p in (s.databricks_catalog, s.databricks_metadata_schema))
@@ -77,3 +86,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+    
+    
