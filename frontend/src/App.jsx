@@ -11,6 +11,7 @@ import BronzePage from './pages/BronzePage'
 import SilverPage from './pages/SilverPage'
 import GoldPage from './pages/GoldPage'
 import DashboardPage from './pages/DashboardPage'
+import AssistantPage from './pages/AssistantPage'
 
 // Modules that have a real page. Anything not listed shows the placeholder.
 const pageComponents = {
@@ -22,6 +23,7 @@ const pageComponents = {
   '/silver': SilverPage,
   '/gold': GoldPage,
   '/dashboards': DashboardPage,
+  '/assistant': AssistantPage,
 }
 
 function App() {
