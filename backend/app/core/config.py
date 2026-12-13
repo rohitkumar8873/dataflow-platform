@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     databricks_silver_config_table: str = "silver_configs"
     databricks_gold_config_table: str = "gold_configs"
     databricks_dashboard_config_table: str = "dashboards"
+    ai_model_endpoint: str = "databricks-llama-4-maverick"
     # File upload rules (override in .env, no code change needed)
     upload_max_mb: int = 50
     upload_allowed_extensions: str = "csv,json,xlsx,parquet"

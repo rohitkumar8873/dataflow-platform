@@ -2,7 +2,9 @@ import re
 import time
 
 from databricks.sdk.service.serving import ChatMessage, ChatMessageRole
+from databricks.sql.exc import Error as SqlError
 
+from app.core.ai_sql_guard import check_sql
 from app.core.config import get_settings
 from app.services import dashboard_service, databricks_service, gold_service
 
@@ -16,6 +18,8 @@ def schema_context() -> str:
         return _context_cache["text"]
 
     s = get_settings()
+    # Gold tables are pre-aggregated: tell the model each table's grain (its group-by columns)
+    grain = {g["gold_name"]: g["config"].get("group_by", []) for g in gold_service.list_configs()}
     layers = [
         (s.databricks_silver_schema, gold_service.silver_tables()),
         (s.databricks_gold_schema, dashboard_service.gold_tables()),
@@ -24,7 +28,10 @@ def schema_context() -> str:
     for schema, tables in layers:
         for t in tables:
             cols = ", ".join(f"{c['name']} {c['type']}" for c in t["columns"] if not c["name"].startswith("_"))
-            lines.append(f"{s.databricks_catalog}.{schema}.{t['name']}({cols})")
+            line = f"{s.databricks_catalog}.{schema}.{t['name']}({cols})"
+            if schema == s.databricks_gold_schema and grain.get(t["name"]):
+                line += f"  [one row per: {', '.join(grain[t['name']])}]"
+            lines.append(line)
     if not lines:
         raise ValueError("No Silver or Gold tables exist yet, so there is nothing to ask about.")
 
@@ -43,7 +50,12 @@ Rules:
 - Always use fully qualified table names exactly as listed above.
 - Read-only: SELECT (or WITH ... SELECT) only.
 - Prefer Gold tables when they already contain the answer.
+- Gold tables are pre-aggregated at the grain shown in [one row per: ...]. If the answer needs fewer
+  columns than that grain, aggregate the number columns again, and NEVER put a number column in GROUP BY.
+  Example: for t(a, b, m) [one row per: a, b], "top a by m" is: SELECT a, SUM(m) AS m FROM t GROUP BY a ORDER BY m DESC
+- Compare text case-insensitively, e.g. upper(status) = 'CANCELLED'.
 - Add ORDER BY when the question implies ranking, and LIMIT {max_rows} or less.
+- If the user asks to change, delete, create or load data, return exactly: CANNOT_ANSWER
 - If the question cannot be answered from these tables, return exactly: CANNOT_ANSWER"""
 
 
@@ -69,3 +81,21 @@ def generate_sql(question: str) -> str:
     if not sql or "CANNOT_ANSWER" in sql.upper():
         raise ValueError("The assistant can't answer that from the Silver and Gold tables. Try rephrasing.")
     return sql
+
+
+# ---------- Question -> SQL -> safety check -> run (read-only, time-limited, row-limited) ----------
+def ask(question: str) -> dict:
+    s = get_settings()
+    generated = generate_sql(question)
+    safe_sql = check_sql(
+        generated,
+        catalog=s.databricks_catalog,
+        allowed_schemas={s.databricks_silver_schema, s.databricks_gold_schema},
+        max_rows=s.ai_max_rows,
+    )  # raises UnsafeSQL (a ValueError -> HTTP 400) if any rule is broken
+    try:
+        result = databricks_service.run_query_with_timeout(safe_sql, s.ai_query_timeout_seconds, s.ai_max_rows)
+    except SqlError as exc:
+        first_line = str(exc).splitlines()[0][:300]
+        raise ValueError(f"The query failed or took longer than {s.ai_query_timeout_seconds}s: {first_line}") from exc
+    return {"question": question, "generated_sql": generated, "sql": safe_sql, **result}

@@ -134,3 +134,15 @@ def query_rows(statement: str, parameters: dict | None = None, max_rows: int = 1
             cursor.execute(statement, parameters or {})
             names = [col[0] for col in cursor.description]
             return [dict(zip(names, row)) for row in cursor.fetchmany(max_rows)]
+        
+        
+def run_query_with_timeout(statement: str, timeout_seconds: int, max_rows: int) -> dict[str, Any]:
+    """Run ONE read-only query with a server-side time limit (used for AI-generated SQL)."""
+    settings = _require_configured()
+    with _connect(settings) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(f"SET STATEMENT_TIMEOUT = {int(timeout_seconds)}")  # Databricks stops it after n seconds
+            cursor.execute(statement)
+            columns = [col[0] for col in cursor.description] if cursor.description else []
+            rows = [dict(zip(columns, row)) for row in cursor.fetchmany(max_rows)] if columns else []
+    return {"columns": columns, "rows": rows, "row_count": len(rows)}
