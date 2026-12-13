@@ -1,0 +1,8 @@
+{
+  "charts": [
+    {"title": "Total revenue", "type": "kpi", "table": "sales_by_city", "metric": "revenue", "agg": "sum"},
+    {"title": "Revenue by city", "type": "bar", "table": "sales_by_city", "dimension": "city", "metric": "revenue", "agg": "sum", "sort": "value_desc"},
+    {"title": "Orders by category", "type": "pie", "table": "sales_by_city", "dimension": "category", "metric": "order_count", "agg": "sum"},
+    {"title": "Average order value by city", "type": "table", "table": "sales_by_city", "dimension": "city", "metric": "avg_order_value", "agg": "avg"}
+  ]
+}
