@@ -1,12 +1,13 @@
 import logging
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.core.auth import require_auth
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging_config import setup_logging
-from app.routers import databricks, health, uploads, sources, bronze, silver, gold,dashboards, ai,monitoring
+from app.routers import auth, databricks, health, uploads, sources, bronze, silver, gold, dashboards, ai, monitoring
 
 settings = get_settings()
 setup_logging()
@@ -28,17 +29,27 @@ app.add_middleware(
 
 register_exception_handlers(app)
 
+# Open routes: the health check (Render uses it) and the login itself.
 app.include_router(health.router)
-app.include_router(databricks.router)
-app.include_router(uploads.router)
-app.include_router(sources.router)
-app.include_router(bronze.router)
-app.include_router(silver.router)
-app.include_router(gold.router)
-app.include_router(dashboards.router)
-app.include_router(ai.router)
-app.include_router(monitoring.router)
-logger.info("%s v%s started (environment=%s)", settings.app_name, settings.app_version, settings.environment)
+app.include_router(auth.router)
+
+# Everything else needs a valid token once APP_PASSWORD is set.
+protected = [Depends(require_auth)]
+app.include_router(databricks.router, dependencies=protected)
+app.include_router(uploads.router, dependencies=protected)
+app.include_router(sources.router, dependencies=protected)
+app.include_router(bronze.router, dependencies=protected)
+app.include_router(silver.router, dependencies=protected)
+app.include_router(gold.router, dependencies=protected)
+app.include_router(dashboards.router, dependencies=protected)
+app.include_router(ai.router, dependencies=protected)
+app.include_router(monitoring.router, dependencies=protected)
+
+logger.info(
+    "%s v%s started (environment=%s, login=%s)",
+    settings.app_name, settings.app_version, settings.environment,
+    "on" if settings.app_password else "off",
+)
 
 
 @app.get("/", tags=["Root"])

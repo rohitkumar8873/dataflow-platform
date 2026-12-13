@@ -12,6 +12,11 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     environment: str = "development"
     cors_origins: str = "http://localhost:5173"
+    
+    # Simple login (Phase 12). Empty APP_PASSWORD = login switched off (local dev).
+    app_password: str = ""
+    auth_secret: str = ""
+    auth_token_hours: int = 12
 
     # --- Databricks connection ---
     databricks_host: str = ""
