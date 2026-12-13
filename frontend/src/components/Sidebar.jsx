@@ -30,7 +30,7 @@ function Sidebar() {
         ))}
       </nav>
 
-      <div className="p-4 text-xs text-slate-500 border-t border-slate-800">v0.1.0 · Local</div>
+      <div className="p-4 text-xs text-slate-500 border-t border-slate-800">v0.1.0 · {import.meta.env.PROD ? 'Live' : 'Local'}</div>
     </aside>
   )
 }
