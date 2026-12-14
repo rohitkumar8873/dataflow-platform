@@ -18,3 +18,14 @@ export async function loginAsGuest() {
   const { data } = await apiClient.post('/api/auth/guest', {}, { timeout: WAKE_TIMEOUT })
   return data
 }
+
+// Connect your own Databricks: the backend tests it and returns a session that carries it (encrypted).
+// The access token is sent once, here, and never stored in the browser.
+export async function connectWorkspace({ host, token, warehouseId }) {
+  const { data } = await apiClient.post(
+    '/api/auth/connect',
+    { host, token, warehouse_id: warehouseId },
+    { timeout: WAKE_TIMEOUT },
+  )
+  return data
+}

@@ -61,6 +61,11 @@ def _workspace() -> Workspace:
     )
 
 
+def current_host() -> str:
+    """Host of the workspace this request runs on (shown on the Settings page)."""
+    return _workspace().host
+
+
 def workspace_key() -> str:
     """Per-workspace cache key (a hash; never contains the token)."""
     return _workspace().cache_key

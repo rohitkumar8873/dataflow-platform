@@ -3,6 +3,8 @@ from fastapi import APIRouter, status
 from app.core.config import get_settings
 from app.schemas.catalog import CreateCatalogRequest, CreateSchemaRequest
 from app.services import catalog_service, databricks_service
+from app.core.workspace import current_workspace
+from app.services.databricks_service import current_host
 
 router = APIRouter(prefix="/api/databricks", tags=["Databricks"])
 
@@ -11,11 +13,11 @@ router = APIRouter(prefix="/api/databricks", tags=["Databricks"])
 def databricks_status():
     """Is Databricks configured and reachable? Never returns the token."""
     settings = get_settings()
-    if not settings.databricks_configured:
+    if current_workspace() is None and not settings.databricks_configured:
         return {"configured": False}
     return {
         "configured": True,
-        "host": settings.databricks_host,
+        "host": current_host(),
         "user": databricks_service.get_current_user(),
         "warehouse": databricks_service.get_warehouse_info(),
         "default_catalog": settings.databricks_catalog,
