@@ -14,7 +14,7 @@ PROTECTED = "/api/monitoring/runs/not-a-uuid"  # rejected by the id check before
 
 @pytest.fixture
 def login_on(monkeypatch):
-    settings = SimpleNamespace(app_password=PASSWORD, auth_secret="s" * 40, auth_token_hours=12)
+    settings = SimpleNamespace(allow_guest=False, guest_token_hours=2, app_password=PASSWORD, auth_secret="s" * 40, auth_token_hours=12)
     monkeypatch.setattr(auth, "get_settings", lambda: settings)
 
 
@@ -46,7 +46,7 @@ def test_changing_the_expiry_breaks_the_signature(login_on):
 
 def test_short_secret_is_rejected(monkeypatch):
     monkeypatch.setattr(auth, "get_settings",
-                        lambda: SimpleNamespace(app_password="x", auth_secret="short", auth_token_hours=12))
+                        lambda: SimpleNamespace(allow_guest=False, guest_token_hours=2, app_password="x", auth_secret="short", auth_token_hours=12))
     with pytest.raises(RuntimeError, match="AUTH_SECRET"):
         auth.create_token()
 
@@ -54,7 +54,7 @@ def test_short_secret_is_rejected(monkeypatch):
 # ---------- API ----------
 
 def test_status_says_login_is_required(login_on):
-    assert client.get("/api/auth/status").json() == {"auth_required": True}
+    assert client.get("/api/auth/status").json() == {"auth_required": True, "guest_allowed": False}
 
 
 def test_wrong_password_is_401(login_on, monkeypatch):

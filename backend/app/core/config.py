@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     app_password: str = ""
     auth_secret: str = ""
     auth_token_hours: int = 12
+    allow_guest: bool = False
+    guest_token_hours: int = 2
 
     # --- Databricks connection ---
     databricks_host: str = ""

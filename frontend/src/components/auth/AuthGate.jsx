@@ -1,21 +1,26 @@
 import { useEffect, useState } from 'react'
 import LoginPage from '../../pages/LoginPage'
-import { getAuthStatus } from '../../services/authService'
-import { getToken, logout, LOGOUT_EVENT } from '../../services/authToken'
+import { getAuthStatus, loginAsGuest } from '../../services/authService'
+import { getRole, getToken, logout, LOGOUT_EVENT, saveToken } from '../../services/authToken'
 
-// Shows the app only after login (when the backend says login is required)
+// Shows the app only after login (when the backend says login is required).
+// Optional guest mode: read-only, enforced by the backend; this only shows the right buttons.
 function AuthGate({ children }) {
   const [state, setState] = useState('checking') // checking | open | login | error
   const [required, setRequired] = useState(false)
+  const [guestAllowed, setGuestAllowed] = useState(false)
+  const [guestBusy, setGuestBusy] = useState(false)
+  const [guestError, setGuestError] = useState('')
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let active = true
     getAuthStatus()
-      .then(({ auth_required }) => {
+      .then(({ auth_required, guest_allowed }) => {
         if (!active) return
         setRequired(auth_required)
+        setGuestAllowed(Boolean(guest_allowed))
         setState(!auth_required || getToken() ? 'open' : 'login')
       })
       .catch((err) => {
@@ -28,7 +33,7 @@ function AuthGate({ children }) {
     }
   }, [attempt])
 
-  // apiClient (on a 401) and the Log out button both announce a logout
+  // apiClient (on a 401), the Log out button and the guest "Log in" link all announce a logout
   useEffect(() => {
     const showLogin = () => setState('login')
     window.addEventListener(LOGOUT_EVENT, showLogin)
@@ -38,6 +43,19 @@ function AuthGate({ children }) {
   function retry() {
     setState('checking')
     setAttempt((n) => n + 1)
+  }
+
+  async function enterAsGuest() {
+    setGuestBusy(true)
+    setGuestError('')
+    try {
+      saveToken(await loginAsGuest())
+      setState('open')
+    } catch (err) {
+      setGuestError(err.message)
+    } finally {
+      setGuestBusy(false)
+    }
   }
 
   if (state === 'checking') {
@@ -63,12 +81,44 @@ function AuthGate({ children }) {
     )
   }
 
-  if (state === 'login') return <LoginPage onSuccess={() => setState('open')} />
+  if (state === 'login') {
+    return (
+      <>
+        <LoginPage onSuccess={() => setState('open')} />
+        {guestAllowed && (
+          <div className="fixed bottom-8 left-1/2 flex w-max max-w-[90vw] -translate-x-1/2 flex-col items-center gap-2 text-center">
+            <button
+              type="button"
+              onClick={enterAsGuest}
+              disabled={guestBusy}
+              className="rounded-md border border-indigo-300 bg-white px-4 py-2 text-sm font-medium text-indigo-700 shadow-sm hover:bg-indigo-50 disabled:opacity-50"
+            >
+              {guestBusy ? 'Opening…' : 'Explore as guest (read-only)'}
+            </button>
+            <p className="text-xs text-slate-500">
+              No password needed. You can look around, but not run, save, upload or ask the AI.
+            </p>
+            {guestError && <p className="text-xs text-red-600">{guestError}</p>}
+          </div>
+        )}
+      </>
+    )
+  }
+
+  const isGuest = required && getRole() === 'guest'
 
   return (
     <>
       {children}
-      {required && (
+      {isGuest && (
+        <div className="fixed right-4 top-3 z-50 flex items-center gap-3 rounded-full border border-amber-300 bg-amber-50 px-4 py-1.5 text-xs text-amber-800 shadow-sm">
+          <span>Guest mode: read-only</span>
+          <button type="button" onClick={logout} className="font-medium underline">
+            Log in
+          </button>
+        </div>
+      )}
+      {required && !isGuest && (
         <button
           type="button"
           onClick={logout}
