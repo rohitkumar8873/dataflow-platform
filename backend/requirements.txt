@@ -41,3 +41,4 @@ typing_extensions==4.16.0
 urllib3==2.8.0
 uvicorn==0.56.0
 sqlglot==30.40.0
+cryptography>=44

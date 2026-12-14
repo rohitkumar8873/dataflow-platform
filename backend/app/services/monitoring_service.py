@@ -9,7 +9,7 @@ import json
 import re
 from datetime import datetime
 
-from app.services.databricks_service import get_workspace_client, query_rows
+from app.services.databricks_service import get_workspace_client, query_rows, workspace_key
 from app.services.pipeline_service import _bronze_pipeline_id
 
 TERMINAL_STATES = {"COMPLETED", "FAILED", "CANCELED"}
@@ -18,7 +18,12 @@ MAX_ERRORS = 10
 MAX_EVENT_ROWS = 5000
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
-_finished_runs: dict[str, dict] = {}  # update_id -> full summary (finished runs never change)
+_finished_runs: dict[str, dict] = {}  # "workspace:update_id" -> full summary (finished runs never change)
+
+
+def _run_key(update_id: str) -> str:
+    """Cache key per workspace, so one workspace never reads another's run from the cache."""
+    return f"{workspace_key()}:{update_id}"
 
 
 def _uuid(value: str) -> str:
@@ -127,7 +132,7 @@ def _summarise_run(update, rows: list[dict]) -> dict:
 
 def _remember(summary: dict) -> dict:
     if summary["state"] in TERMINAL_STATES and summary["ended_at"]:
-        _finished_runs[summary["update_id"]] = summary
+        _finished_runs[_run_key(summary["update_id"])] = summary
     return summary
 
 
@@ -141,20 +146,20 @@ def list_runs(limit: int = 10) -> dict:
     client = get_workspace_client()
     pipeline_id = _bronze_pipeline_id()
     updates = client.pipelines.list_updates(pipeline_id=pipeline_id, max_results=limit).updates or []
-    missing = [u for u in updates if u.update_id not in _finished_runs]
+    missing = [u for u in updates if _run_key(u.update_id) not in _finished_runs]
     fresh: dict[str, dict] = {}
     if missing:
         rows = _event_rows(pipeline_id, [u.update_id for u in missing])
         fresh = {u.update_id: _remember(_summarise_run(u, rows)) for u in missing}
-    runs = [_finished_runs.get(u.update_id) or fresh[u.update_id] for u in updates]
+    runs = [_finished_runs.get(_run_key(u.update_id)) or fresh[u.update_id] for u in updates]
     return {"pipeline_id": pipeline_id, "runs": [_brief(r) for r in runs]}
 
 
 def get_run(update_id: str) -> dict:
     """One run in full: per-table rows and data quality, plus error messages."""
     _uuid(update_id)
-    if update_id in _finished_runs:
-        return _finished_runs[update_id]
+    if _run_key(update_id) in _finished_runs:
+        return _finished_runs[_run_key(update_id)]
     pipeline_id = _bronze_pipeline_id()
     try:
         update = get_workspace_client().pipelines.get_update(pipeline_id, update_id).update

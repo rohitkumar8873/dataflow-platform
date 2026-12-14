@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     auth_token_hours: int = 12
     allow_guest: bool = False
     guest_token_hours: int = 2
+    allow_connect: bool = False  # visitors may connect their own Databricks workspace
+    connect_token_hours: int = 8  # how long a connected session lasts
 
     # --- Databricks connection ---
     databricks_host: str = ""

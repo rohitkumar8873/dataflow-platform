@@ -37,7 +37,7 @@ def _guest_headers(client) -> dict:
 
 
 def test_status_offers_guest_mode(client):
-    assert client.get("/api/auth/status").json() == {"auth_required": True, "guest_allowed": True}
+    assert client.get("/api/auth/status").json() == {"auth_required": True, "guest_allowed": True, "connect_allowed": False}
 
 
 def test_guest_token_has_guest_role_and_short_life(client):

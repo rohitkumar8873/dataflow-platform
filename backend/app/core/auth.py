@@ -1,9 +1,12 @@
-"""Login for the deployed app: an admin password, plus an optional read-only guest mode.
+"""Login for the deployed app: admin password, optional read-only guests, optional "connect your own Databricks".
 
 The password and the signing secret live only in backend environment variables (Render), never in React.
 If APP_PASSWORD is empty (local development), login is switched off and every request is allowed.
 Tokens are signed with HMAC-SHA256, so the backend can check them without storing anything.
-Each token carries a role: "admin" (password) or "guest" (read-only, only when ALLOW_GUEST=true).
+Roles:
+  admin  password login, works on the server's workspace
+  guest  read-only, server's workspace, only when ALLOW_GUEST=true
+  user   connected their own workspace; it travels inside the token, encrypted (Fernet), only when ALLOW_CONNECT=true
 """
 import base64
 import hashlib
@@ -14,10 +17,12 @@ import time
 from fastapi import Header, HTTPException, Request, status
 
 from app.core.config import get_settings
+from app.core.workspace import Workspace, seal, unseal, use_workspace
 
 MIN_SECRET_LENGTH = 32
 ADMIN = "admin"
 GUEST = "guest"
+USER = "user"
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Read-only routes a guest still may not see (workspace identity and connection details)
 GUEST_BLOCKED_PREFIXES = ("/api/databricks",)
@@ -31,11 +36,23 @@ def guest_allowed() -> bool:
     return auth_required() and get_settings().allow_guest
 
 
+def _secret_text() -> str:
+    return get_settings().auth_secret or ""
+
+
+def secret_ready() -> bool:
+    return len(_secret_text()) >= MIN_SECRET_LENGTH
+
+
+def connect_allowed() -> bool:
+    """Connecting needs the switch on AND a strong AUTH_SECRET (it signs and encrypts the session)."""
+    return bool(get_settings().allow_connect) and secret_ready()
+
+
 def _secret() -> bytes:
-    secret = get_settings().auth_secret
-    if len(secret) < MIN_SECRET_LENGTH:
+    if not secret_ready():
         raise RuntimeError(f"AUTH_SECRET must be at least {MIN_SECRET_LENGTH} characters when APP_PASSWORD is set.")
-    return secret.encode()
+    return _secret_text().encode()
 
 
 def _b64(data: bytes) -> str:
@@ -50,12 +67,15 @@ def _sign(body: str) -> str:
     return _b64(hmac.new(_secret(), body.encode(), hashlib.sha256).digest())
 
 
-def create_token(now: float | None = None, role: str = ADMIN) -> dict:
-    """A signed token for this role. Guests get a shorter lifetime (GUEST_TOKEN_HOURS)."""
+def create_token(now: float | None = None, role: str = ADMIN, ws: Workspace | None = None) -> dict:
+    """A signed token for this role. A user token also carries their workspace, encrypted."""
     settings = get_settings()
-    hours = settings.guest_token_hours if role == GUEST else settings.auth_token_hours
+    hours = {GUEST: settings.guest_token_hours, USER: settings.connect_token_hours}.get(role, settings.auth_token_hours)
     expires_at = int((now or time.time()) + hours * 3600)
-    body = _b64(json.dumps({"exp": expires_at, "role": role}).encode())
+    claims = {"exp": expires_at, "role": role}
+    if ws is not None:
+        claims["ws"] = seal(ws, _secret().decode())
+    body = _b64(json.dumps(claims).encode())
     return {"token": f"{body}.{_sign(body)}", "expires_at": expires_at, "role": role}
 
 
@@ -68,7 +88,10 @@ def read_token(token: str, now: float | None = None) -> dict | None:
         claims = json.loads(_unb64(body))
         if claims["exp"] <= (now or time.time()):
             return None  # expired
-        return {"exp": claims["exp"], "role": claims.get("role", ADMIN)}  # tokens from before roles were admin
+        out = {"exp": claims["exp"], "role": claims.get("role", ADMIN)}  # tokens from before roles were admin
+        if "ws" in claims:
+            out["ws"] = claims["ws"]
+        return out
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
 
@@ -82,20 +105,38 @@ def check_password(password: str) -> bool:
     return hmac.compare_digest(password.encode(), get_settings().app_password.encode())
 
 
-def require_auth(request: Request, authorization: str | None = Header(default=None)) -> None:
-    """FastAPI dependency: every protected route needs 'Authorization: Bearer <token>'.
+def _unauthorized(message: str) -> HTTPException:
+    return HTTPException(status.HTTP_401_UNAUTHORIZED, message, headers={"WWW-Authenticate": "Bearer"})
 
-    Guests are read-only: only GET/HEAD/OPTIONS, and never the Databricks connection routes.
-    This is enforced here on the backend, so calling the API directly doesn't get around it.
-    """
-    if not auth_required():
-        return
+
+def authorize(method: str, path: str, authorization: str | None) -> Workspace | None:
+    """Checks the request. Returns the connected user's workspace, or None for the server's own workspace."""
     scheme, _, token = (authorization or "").partition(" ")
-    claims = read_token(token) if scheme.lower() == "bearer" else None
+    claims = read_token(token) if scheme.lower() == "bearer" and token and secret_ready() else None
+
+    # Connected user: works on their own workspace (even when login is off), never on ours
+    if claims is not None and claims["role"] == USER:
+        ws = unseal(claims.get("ws", ""), _secret_text()) if connect_allowed() else None
+        if ws is None:
+            raise _unauthorized("Your Databricks session has expired. Connect again.")
+        return ws
+
+    if not auth_required():
+        return None
     if claims is None or (claims["role"] == GUEST and not get_settings().allow_guest):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Please log in.", headers={"WWW-Authenticate": "Bearer"})
+        raise _unauthorized("Please log in.")
     if claims["role"] == GUEST:
-        if request.method not in READ_METHODS:
+        if method not in READ_METHODS:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Guest mode is read-only. Log in to make changes.")
-        if request.url.path.startswith(GUEST_BLOCKED_PREFIXES):
+        if path.startswith(GUEST_BLOCKED_PREFIXES):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Guests can't view workspace connection details.")
+    return None
+
+
+async def require_auth(request: Request, authorization: str | None = Header(default=None)) -> None:
+    """FastAPI dependency on every protected route.
+
+    async on purpose: it runs in the request's own context, so the workspace set here is the one the route
+    (and databricks_service) sees. A sync dependency runs in a worker thread and the setting would be lost.
+    """
+    use_workspace(authorize(request.method, request.url.path, authorization))

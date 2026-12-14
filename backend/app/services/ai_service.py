@@ -9,13 +9,14 @@ from app.core.config import get_settings
 from app.services import dashboard_service, databricks_service, gold_service
 
 CONTEXT_TTL_SECONDS = 300  # table list is cached for 5 minutes (fewer warehouse calls)
-_context_cache: dict = {"at": 0.0, "text": ""}
+_context_cache: dict[str, dict] = {}  # workspace key -> {"at": time, "text": table list}
 
 
 # ---------- What the model is allowed to see: Silver + Gold tables and their columns ----------
 def schema_context() -> str:
-    if time.time() - _context_cache["at"] < CONTEXT_TTL_SECONDS and _context_cache["text"]:
-        return _context_cache["text"]
+    cache = _context_cache.setdefault(databricks_service.workspace_key(), {"at": 0.0, "text": ""})
+    if time.time() - cache["at"] < CONTEXT_TTL_SECONDS and cache["text"]:
+        return cache["text"]
 
     s = get_settings()
     # Gold tables are pre-aggregated: tell the model each table's grain (its group-by columns)
@@ -35,8 +36,8 @@ def schema_context() -> str:
     if not lines:
         raise ValueError("No Silver or Gold tables exist yet, so there is nothing to ask about.")
 
-    _context_cache.update(at=time.time(), text="\n".join(lines))
-    return _context_cache["text"]
+    cache.update(at=time.time(), text="\n".join(lines))
+    return cache["text"]
 
 
 # ---------- Ask the model for one SQL query ----------
