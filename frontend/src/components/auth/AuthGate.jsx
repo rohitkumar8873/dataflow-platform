@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import LoginPage from '../../pages/LoginPage'
 import ConnectWorkspace from './ConnectWorkspace'
+import { getSetupStatus } from '../../services/setupService'
 import { getAuthStatus, loginAsGuest } from '../../services/authService'
 import { getRole, getToken, getWorkspace, logout, LOGOUT_EVENT, saveToken, shortHost } from '../../services/authToken'
 
@@ -66,6 +67,20 @@ function AuthGate({ children }) {
     }
   }
 
+  // A newly connected workspace usually isn't set up yet: open Settings, where the setup card is
+  async function afterConnect() {
+    try {
+      const { ready } = await getSetupStatus()
+      if (!ready && window.location.pathname !== '/settings') {
+        window.location.assign('/settings') // full load: the app starts fresh on the new workspace
+        return
+      }
+    } catch {
+      // a failed status check must not block the app; each page shows its own errors
+    }
+    setState('open')
+  }
+
   if (state === 'checking') {
     return (
       <div className="flex min-h-screen items-center justify-center p-4 text-center text-sm text-slate-500">
@@ -89,7 +104,7 @@ function AuthGate({ children }) {
   if (state === 'connect') {
     return (
       <ConnectWorkspace
-        onConnected={() => setState('open')}
+        onConnected={afterConnect}
         onBack={() => setState(required && !getToken() ? 'login' : 'open')}
       />
     )

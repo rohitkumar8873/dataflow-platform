@@ -63,9 +63,16 @@ def list_volumes(catalog: str, schema: str) -> list[dict[str, Any]]:
 
 
 def create_catalog(name: str, comment: str | None) -> dict[str, Any]:
-    quote_identifier(name)
+    from app.services.databricks_service import run_statements  # local import: keeps this module's imports as they were
+
     logger.info("Creating catalog %s", name)
-    c = get_workspace_client().catalogs.create(name=name, comment=comment)
+    # SQL, not catalogs.create(): on Free Edition (Default Storage, no metastore storage root) the API demands a
+    # storage location, while SQL CREATE CATALOG uses Default Storage. Same reason "Set up my workspace" works.
+    run_statements([f"CREATE CATALOG {quote_identifier(name)}"])
+    client = get_workspace_client()
+    if comment:
+        client.catalogs.update(name=name, comment=comment)  # via the API: no SQL string escaping needed
+    c = client.catalogs.get(name)
     return {"name": c.name, "comment": c.comment, "type": _enum_value(c.catalog_type), "owner": c.owner}
 
 
