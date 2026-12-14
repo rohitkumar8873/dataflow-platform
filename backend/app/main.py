@@ -8,6 +8,8 @@ from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging_config import setup_logging
 from app.routers import auth, databricks, health, uploads, sources, bronze, silver, gold, dashboards, ai, monitoring
+from app.routers import setup as setup_router
+from app.core.errors import register_error_handlers
 
 settings = get_settings()
 setup_logging()
@@ -39,6 +41,7 @@ app.include_router(databricks.router, dependencies=protected)
 app.include_router(uploads.router, dependencies=protected)
 app.include_router(sources.router, dependencies=protected)
 app.include_router(bronze.router, dependencies=protected)
+app.include_router(setup_router.router, dependencies=protected)
 app.include_router(silver.router, dependencies=protected)
 app.include_router(gold.router, dependencies=protected)
 app.include_router(dashboards.router, dependencies=protected)
@@ -55,3 +58,5 @@ logger.info(
 @app.get("/", tags=["Root"])
 def root():
     return {"message": f"{settings.app_name} is running", "docs": "/docs"}
+
+register_error_handlers(app)
