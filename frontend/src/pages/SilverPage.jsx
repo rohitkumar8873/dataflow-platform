@@ -1,3 +1,4 @@
+import RunPipelineButton from '../components/pipeline/RunPipelineButton'
 import { useEffect, useState } from 'react'
 import ColumnRulesTable from '../components/silver/ColumnRulesTable'
 import PreviewResults from '../components/silver/PreviewResults'
@@ -210,6 +211,7 @@ export default function SilverPage() {
               {busy === 'save' ? 'Checking and saving…' : 'Save rules'}
             </button>
             <span className="text-xs text-gray-500">Dry run writes nothing. Save checks the rules again first.</span>
+            <RunPipelineButton />
           </div>
         </>
       )}

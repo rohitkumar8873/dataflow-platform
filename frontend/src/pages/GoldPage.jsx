@@ -1,3 +1,4 @@
+import RunPipelineButton from '../components/pipeline/RunPipelineButton'
 import { useEffect, useState } from 'react'
 import GoldPreview from '../components/gold/GoldPreview'
 import RuleListEditor from '../components/silver/RuleListEditor'
@@ -265,6 +266,7 @@ export default function GoldPage() {
               {busy === 'save' ? 'Checking and saving…' : 'Save Gold table'}
             </button>
             <span className="text-xs text-gray-500">Dry run writes nothing. Save needs a name and checks again first.</span>
+            <RunPipelineButton />
           </div>
         </>
       )}
