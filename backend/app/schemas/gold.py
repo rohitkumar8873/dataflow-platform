@@ -27,8 +27,9 @@ class GoldConfigRequest(BaseModel):
     base: ColumnName  # Silver source the Gold table starts from
     join: JoinSpec | None = None
     group_by: list[ColumnName] = Field(default_factory=list, max_length=10)
-    measures: list[Measure] = Field(..., min_length=1, max_length=20)
+    measures: list[Measure] = Field(default_factory=list, max_length=20)
     filter: str | None = Field(None, max_length=500)
+    custom_sql: str | None = Field(None, max_length=5000)  # replaces the form SQL when given
 
     @field_validator("filter")
     @classmethod
@@ -37,6 +38,10 @@ class GoldConfigRequest(BaseModel):
 
     @model_validator(mode="after")
     def check_names(self):
+        if self.custom_sql is not None and not self.custom_sql.strip():
+            self.custom_sql = None
+        if not self.custom_sql and not self.measures:
+            raise ValueError("Add at least one measure, or write a custom SQL query.")
         if self.join and self.join.source == self.base:
             raise ValueError("Join a different source than the base.")
         if len(set(self.group_by)) != len(self.group_by):

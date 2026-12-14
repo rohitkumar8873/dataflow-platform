@@ -42,6 +42,7 @@ export function formFromConfig(bronzeColumns, config) {
     }),
     derived: (config?.derived_columns || []).map((d) => ({ ...d })),
     rowFilter: config?.row_filter || '',
+    customSql: config?.custom_sql || '',
     expectations: (config?.expectations || []).map((e) => ({ ...e })),
   }
 }
@@ -68,6 +69,7 @@ export function configFromForm(form) {
     columns,
     derived_columns: form.derived.filter((d) => d.name.trim() || d.expression.trim()),
     row_filter: form.rowFilter.trim() || null,
+    custom_sql: (form.customSql || '').trim() || null,
     expectations: form.expectations.filter((e) => e.name.trim() || e.condition.trim()),
   }
 }

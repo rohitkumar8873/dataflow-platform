@@ -1,5 +1,6 @@
 import json
 
+from app.core.ai_sql_guard import check_custom_sql, rename_local_table, spark_template
 from app.core.config import get_settings
 from app.schemas.silver import ColumnRule, SilverConfigRequest
 from app.services import databricks_service
@@ -123,12 +124,21 @@ def compile_config(source: str, config: SilverConfigRequest) -> dict:
             "(use the new name if you renamed it, and don't drop key columns)."
         )
 
+    # Optional custom SQL step: one SELECT that may only read `source` (the rows after all rules above)
+    custom_sql = (
+        check_custom_sql(config.custom_sql, get_settings().databricks_catalog, set(), {"source"})
+        if config.custom_sql
+        else None
+    )
+
     return {
         "primary_keys": list(config.primary_keys),
         "columns": [r.model_dump() for r in config.columns],
         "derived_columns": [d.model_dump() for d in config.derived_columns],
         "row_filter": config.row_filter,
         "expectations": [e.model_dump() for e in config.expectations],
+        "custom_sql": custom_sql,
+        "custom_sql_template": spark_template(custom_sql) if custom_sql else None,  # for spark.sql(..., source=df)
         # Compiled SQL used by the pipeline (single source of truth)
         "select_exprs": select_exprs,
         "derived_exprs": [f"{d.expression} AS `{d.name}`" for d in config.derived_columns],
@@ -153,6 +163,8 @@ def build_sql(source: str, compiled: dict) -> str:
         sql += "deduped AS (SELECT * FROM derived),\n"
     where = f" WHERE {compiled['row_filter']}" if compiled["row_filter"] else ""
     sql += f"final AS (SELECT * FROM deduped{where})"
+    if compiled.get("custom_sql"):  # custom step runs last, on the final rows
+        sql += f",\ncustom AS (\n{rename_local_table(compiled['custom_sql'], 'source', 'final')}\n)"
     return sql
 
 
@@ -162,6 +174,7 @@ def preview(source: str, config: SilverConfigRequest) -> dict:
     quote_identifier(source)
     compiled = compile_config(source, config)
     base = build_sql(source, compiled)
+    out = "custom" if compiled.get("custom_sql") else "final"  # the CTE that holds the Silver rows
 
     checks = "".join(
         f", COUNT_IF(NOT coalesce(({e['condition']}), false)) AS `e{i}`"
@@ -169,12 +182,12 @@ def preview(source: str, config: SilverConfigRequest) -> dict:
     )
     count_sql = (
         f"{base}\nSELECT (SELECT COUNT(*) FROM cleaned) AS total_rows,"
-        f" (SELECT COUNT(*) FROM deduped) AS deduped_rows, COUNT(*) AS final_rows{checks} FROM final"
+        f" (SELECT COUNT(*) FROM deduped) AS deduped_rows, COUNT(*) AS final_rows{checks} FROM {out}"
     )
 
     try:
         counts = databricks_service.query_rows(count_sql)[0]
-        rows = databricks_service.query_rows(f"{base}\nSELECT * FROM final LIMIT {SAMPLE_ROWS}")
+        rows = databricks_service.query_rows(f"{base}\nSELECT * FROM {out} LIMIT {SAMPLE_ROWS}")
     except Exception as exc:  # SQL errors (bad expression, wrong type) -> 400 with the reason
         message = str(exc).split("\n")[0][:400]
         raise ValueError(f"Rule check failed: {message}") from exc
@@ -183,6 +196,7 @@ def preview(source: str, config: SilverConfigRequest) -> dict:
         "source_name": source,
         "select_exprs": compiled["select_exprs"],
         "derived_exprs": compiled["derived_exprs"],
+        "custom_sql": compiled.get("custom_sql"),
         "total_rows": counts["total_rows"],
         "deduped_rows": counts["deduped_rows"],
         "duplicates_removed": counts["total_rows"] - counts["deduped_rows"],

@@ -10,6 +10,7 @@ export const emptyForm = () => ({
   groupBy: [],
   measures: [],
   filter: '',
+  customSql: '',
 })
 
 export function formFromConfig(name, config) {
@@ -21,6 +22,7 @@ export function formFromConfig(name, config) {
     groupBy: config.group_by || [],
     measures: (config.measures || []).map((m) => ({ ...m })),
     filter: config.filter || '',
+    customSql: config.custom_sql || '',
   }
 }
 
@@ -31,5 +33,6 @@ export function configFromForm(form) {
     group_by: form.groupBy,
     measures: form.measures.map((m) => ({ ...m, name: m.name.trim() })),
     filter: form.filter.trim() || null,
+    custom_sql: (form.customSql || '').trim() || null,
   }
 }

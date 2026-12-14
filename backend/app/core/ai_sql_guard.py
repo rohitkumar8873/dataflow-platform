@@ -1,7 +1,8 @@
-"""Checks AI-generated SQL before it is allowed to run.
+"""Checks SQL before it is allowed to run: AI-generated questions and user-written custom SQL steps.
 
 Rules: exactly one read-only query (SELECT, WITH ... SELECT, UNION), no comments, only tables from the
-allowed schemas of our catalog, no risky functions, and a LIMIT that is never above the maximum.
+allowed schemas of our catalog (or named local tables such as `source`), and no risky functions.
+AI queries also get a LIMIT that is never above the maximum; SQL saved into the pipeline does not.
 """
 import sqlglot
 from sqlglot import exp
@@ -30,8 +31,8 @@ def _function_name(node: exp.Func) -> str:
     return (node.name if isinstance(node, exp.Anonymous) else node.sql_name()).lower()
 
 
-def check_sql(sql: str, catalog: str, allowed_schemas: set[str], max_rows: int) -> str:
-    """Returns the safe SQL to run (with its LIMIT enforced), or raises UnsafeSQL."""
+def parse_select(sql: str, catalog: str, allowed_schemas: set[str], local_tables: set[str] | frozenset[str] = frozenset()) -> exp.Query:
+    """Parses and checks one read-only query. Returns its tree (tables fully qualified), or raises UnsafeSQL."""
     text = (sql or "").strip().rstrip(";").strip()
     if not text:
         raise UnsafeSQL("The SQL is empty.")
@@ -56,25 +57,58 @@ def check_sql(sql: str, catalog: str, allowed_schemas: set[str], max_rows: int) 
         if isinstance(node, exp.Func) and _function_name(node) in BLOCKED_FUNCTIONS:
             raise UnsafeSQL(f"The function '{_function_name(node)}' is not allowed.")
 
-    # Every table must be a CTE defined in this query, or catalog.<allowed schema>.table
+    # Every table must be a CTE of this query, a named local table, or catalog.<allowed schema>.table
     cte_names = {cte.alias_or_name.lower() for cte in tree.find_all(exp.CTE)}
+    local = {t.lower() for t in local_tables}
     for table in tree.find_all(exp.Table):
         if not isinstance(table.this, exp.Identifier):
             raise UnsafeSQL("Table functions are not allowed. Query tables by name.")
         name, schema, cat = table.name.lower(), table.db.lower(), table.catalog.lower()
-        if not schema and not cat and name in cte_names:
+        if not schema and not cat and (name in cte_names or name in local):
             continue
         if schema not in allowed_schemas:
-            allowed = ", ".join(f"{catalog}.{s}" for s in sorted(allowed_schemas))
-            raise UnsafeSQL(f"Table '{table.sql(dialect=DIALECT)}' is not allowed. Use only tables in: {allowed}.")
+            shown = table.sql(dialect=DIALECT)
+            if allowed_schemas:
+                allowed = ", ".join(f"{catalog}.{s}" for s in sorted(allowed_schemas))
+                raise UnsafeSQL(f"Table '{shown}' is not allowed. Use only tables in: {allowed}.")
+            raise UnsafeSQL(f"Table '{shown}' is not allowed. Read only from: {', '.join(sorted(local))}.")
         if cat and cat != catalog.lower():
             raise UnsafeSQL(f"Only the '{catalog}' catalog is allowed.")
         if not cat:
             table.set("catalog", exp.to_identifier(catalog))  # schema.table -> catalog.schema.table
+    return tree
 
-    # Enforce the row limit
+
+def check_sql(sql: str, catalog: str, allowed_schemas: set[str], max_rows: int) -> str:
+    """For AI questions: returns the safe SQL to run (with its LIMIT enforced), or raises UnsafeSQL."""
+    tree = parse_select(sql, catalog, allowed_schemas)
     limit = tree.args.get("limit")
     current = int(limit.expression.name) if limit and limit.expression.is_int else None
     if current is None or current > max_rows:
         tree = tree.limit(max_rows)
     return tree.sql(dialect=DIALECT)
+
+
+def check_custom_sql(sql: str, catalog: str, allowed_schemas: set[str], local_tables: set[str] | frozenset[str] = frozenset()) -> str:
+    """For SQL saved into the pipeline: the same safety rules, but no LIMIT (it builds whole tables)."""
+    return parse_select(sql, catalog, allowed_schemas, local_tables).sql(dialect=DIALECT)
+
+
+def rename_local_table(sql: str, old: str, new: str) -> str:
+    """Points a checked query's local table (e.g. `source`) at another name, keeping `AS source` for column refs."""
+    tree = sqlglot.parse_one(sql, read=DIALECT)
+    if old.lower() in {cte.alias_or_name.lower() for cte in tree.find_all(exp.CTE)}:
+        return tree.sql(dialect=DIALECT)
+    for table in tree.find_all(exp.Table):
+        if not table.db and not table.catalog and table.name.lower() == old.lower():
+            if not table.alias:
+                table.set("alias", exp.TableAlias(this=exp.to_identifier(old)))
+            table.set("this", exp.to_identifier(new))
+    return tree.sql(dialect=DIALECT)
+
+
+def spark_template(sql: str, local: str = "source") -> str:
+    """'SELECT * FROM source' -> 'SELECT * FROM {source} AS source' for spark.sql(template, source=df)."""
+    marker = "dataflow_local_table_marker"
+    renamed = rename_local_table(sql, local, marker)
+    return renamed.replace("{", "{{").replace("}", "}}").replace(marker, "{" + local + "}")

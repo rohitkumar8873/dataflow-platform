@@ -84,8 +84,25 @@ def define_silver_tables(cfg: dict) -> None:
     drop = {e["name"]: as_check(e) for e in rules if e["action"] in ("drop", "quarantine")}
     quarantine = [e for e in rules if e["action"] == "quarantine"]
 
+    template = compiled.get("custom_sql_template")
+    if template:
+        # Custom SQL step: the rule-based rows become a pipeline-only view, and the SQL reads it by name
+        base_view = f"{cfg['source_name']}_before_custom_sql"
+
+        def before_custom():
+            return build_silver_df(cfg, compiled)
+
+        dp.temporary_view(name=base_view)(before_custom)
+
+        def rows():
+            return spark.sql(template.format(source=base_view))  # {source} -> view name; {{ }} -> { }
+    else:
+
+        def rows():
+            return build_silver_df(cfg, compiled)
+
     def silver():
-        return build_silver_df(cfg, compiled)
+        return rows()
 
     if warn:
         silver = dp.expect_all(warn)(silver)
@@ -101,7 +118,7 @@ def define_silver_tables(cfg: dict) -> None:
 
         def quarantined():
             return (
-                build_silver_df(cfg, compiled)
+                rows()
                 .where(failed_any)
                 .withColumn("_quarantined_at", F.current_timestamp())
             )

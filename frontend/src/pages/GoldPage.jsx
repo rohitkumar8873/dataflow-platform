@@ -1,3 +1,4 @@
+import SqlBox from '../components/rules/SqlBox'
 import RunPipelineButton from '../components/pipeline/RunPipelineButton'
 import { useEffect, useState } from 'react'
 import GoldPreview from '../components/gold/GoldPreview'
@@ -89,7 +90,7 @@ export default function GoldPage() {
       } else {
         const out = await saveGoldTable(form.name.trim(), config)
         setResult(out.preview)
-        setNotice(`Saved as ${out.target_table}. Run the pipeline on the Bronze Layer page to build it.`)
+        setNotice(`Saved as ${out.target_table}. Click Run pipeline to build it.`)
         loadSaved()
       }
     } catch (e) {
@@ -198,6 +199,19 @@ export default function GoldPage() {
 
       {form.base && options && (
         <>
+          <section className={card}>
+            <h2 className="text-lg font-semibold">Custom SQL (optional)</h2>
+            <p className="text-xs text-gray-500">
+              Your own SELECT over Silver tables. When filled, it replaces Group by, Measures and Filter below, e.g. SELECT category,
+              SUM(stock) AS total_stock FROM dataflow.silver.products GROUP BY category.
+            </p>
+            <SqlBox
+              value={form.customSql}
+              onChange={(e) => update({ customSql: e.target.value })}
+              placeholder="SELECT ... FROM dataflow.silver.your_table"
+            />
+          </section>
+
           <section className={card}>
             <h2 className="text-lg font-semibold">3. Group by</h2>
             <p className="text-xs text-gray-500">One Gold row per combination of these columns. Click to select.</p>

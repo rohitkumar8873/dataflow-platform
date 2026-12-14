@@ -69,9 +69,15 @@ class SilverConfigRequest(BaseModel):
     columns: list[ColumnRule] = Field(default_factory=list, max_length=100)
     derived_columns: list[DerivedColumn] = Field(default_factory=list, max_length=50)
     row_filter: str | None = Field(None, max_length=500)
+    custom_sql: str | None = Field(None, max_length=5000)  # SELECT ... FROM source (checked by the service)
     expectations: list[Expectation] = Field(default_factory=list, max_length=50)
 
     @field_validator("row_filter")
     @classmethod
     def check_filter(cls, row_filter: str | None) -> str | None:
         return validate_condition(row_filter) if row_filter and row_filter.strip() else None
+
+    @field_validator("custom_sql")
+    @classmethod
+    def blank_sql_is_none(cls, sql: str | None) -> str | None:
+        return sql.strip() if sql and sql.strip() else None

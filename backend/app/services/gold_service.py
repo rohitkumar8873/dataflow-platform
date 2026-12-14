@@ -2,6 +2,7 @@ import json
 
 from databricks.sdk.errors import NotFound
 
+from app.core.ai_sql_guard import check_custom_sql
 from app.core.config import get_settings
 from app.schemas.gold import GoldConfigRequest
 from app.services import databricks_service
@@ -49,6 +50,11 @@ NUMERIC_TYPES = ("tinyint", "smallint", "int", "bigint", "float", "double", "dec
 
 
 def compile_config(config: GoldConfigRequest) -> dict:
+    if config.custom_sql:  # user-written SELECT over Silver tables replaces the form
+        s = get_settings()
+        sql = check_custom_sql(config.custom_sql, s.databricks_catalog, {s.databricks_silver_schema})
+        return {**config.model_dump(), "sql": sql}
+
     base_cols = silver_columns(config.base)
     join_cols = silver_columns(config.join.source) if config.join else {}
 
@@ -92,8 +98,12 @@ def compile_config(config: GoldConfigRequest) -> dict:
 
 # ---------- Dry run (count + sample rows) ----------
 def _sample(sql: str) -> dict:
-    total = databricks_service.query_rows(f"SELECT count(*) AS row_count FROM ({sql}) AS g")[0]["row_count"]
-    rows = databricks_service.query_rows(f"{sql} ORDER BY 1 LIMIT {SAMPLE_ROWS}")
+    try:
+        total = databricks_service.query_rows(f"SELECT count(*) AS row_count FROM ({sql}) AS g")[0]["row_count"]
+        rows = databricks_service.query_rows(f"SELECT * FROM ({sql}) AS g ORDER BY 1 LIMIT {SAMPLE_ROWS}")
+    except Exception as exc:  # SQL errors (unknown column, wrong type) -> 400 with the reason, not a 500
+        message = str(exc).split("\n")[0][:400]
+        raise ValueError(f"Gold query failed: {message}") from exc
     return {"row_count": total, "rows": rows}
 
 

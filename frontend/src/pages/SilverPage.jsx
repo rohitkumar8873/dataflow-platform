@@ -1,3 +1,4 @@
+import SqlBox from '../components/rules/SqlBox'
 import RunPipelineButton from '../components/pipeline/RunPipelineButton'
 import { useEffect, useState } from 'react'
 import ColumnRulesTable from '../components/silver/ColumnRulesTable'
@@ -81,7 +82,7 @@ export default function SilverPage() {
         const saved = await saveSilverConfig(source, config)
         setResult(saved.preview)
         setSavedAt(new Date().toISOString())
-        setNotice('Saved. Run the pipeline on the Bronze Layer page to rebuild the Silver tables.')
+        setNotice('Saved. Click Run pipeline to rebuild the Silver tables.')
       }
     } catch (e) {
       setError(e.message)
@@ -121,6 +122,19 @@ export default function SilverPage() {
 
       {form && options && (
         <>
+          <section className={card}>
+            <h2 className="text-lg font-semibold">Custom SQL (optional)</h2>
+            <p className="text-xs text-gray-500">
+              One SELECT that runs after the column rules, derived columns and row filter below, before the quality checks. Read from{' '}
+              <code>source</code>, e.g. SELECT *, price * stock AS stock_value FROM source. Leave empty to skip.
+            </p>
+            <SqlBox
+              value={form.customSql}
+              onChange={(e) => setFormField('customSql', e.target.value)}
+              placeholder="SELECT * FROM source"
+            />
+          </section>
+
           <section className={card}>
             <h2 className="text-lg font-semibold">1. Column rules</h2>
             <div>
