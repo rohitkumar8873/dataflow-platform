@@ -5,4 +5,4 @@ const SLOW = { timeout: 120000 }
 
 export const getAiInfo = () => apiClient.get('/api/ai/info', SLOW).then((r) => r.data)
 
-export const askQuestion = (question) => apiClient.post('/api/ai/ask', { question }, SLOW).then((r) => r.data)
+export const askQuestion = (question, table) => apiClient.post('/api/ai/ask', { question, table: table || null }, SLOW).then((r) => r.data)

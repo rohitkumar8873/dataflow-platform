@@ -9,6 +9,7 @@ export default function AssistantPage() {
   const [info, setInfo] = useState(null)
   const [infoError, setInfoError] = useState('')
   const [question, setQuestion] = useState('')
+  const [scope, setScope] = useState('') // '' = all tables, else catalog.schema.table
   const [history, setHistory] = useState([]) // newest first: { id, question, loading, answer, error }
   const busy = history.some((h) => h.loading)
 
@@ -32,7 +33,7 @@ export default function AssistantPage() {
     setHistory((items) => [{ id, question: q, loading: true }, ...items])
     setQuestion('')
     try {
-      updateItem(id, { loading: false, answer: await askQuestion(q) })
+      updateItem(id, { loading: false, answer: await askQuestion(q, scope) })
     } catch (e) {
       updateItem(id, { loading: false, error: e.message })
     }
@@ -47,6 +48,29 @@ export default function AssistantPage() {
       </p>
 
       <section className="space-y-3 rounded-lg border bg-white p-4">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <label htmlFor="ai-scope" className="font-medium text-gray-700">
+            Ask about
+          </label>
+          <select
+            id="ai-scope"
+            className="rounded border border-gray-300 px-2 py-1 text-sm"
+            value={scope}
+            disabled={busy}
+            onChange={(e) => setScope(e.target.value)}
+          >
+            <option value="">All Silver and Gold tables</option>
+            {(info?.tables || []).map((line) => {
+              const name = line.split('(')[0].trim()
+              return (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              )
+            })}
+          </select>
+          {scope && <span className="text-xs text-gray-500">The AI sees and reads only this table.</span>}
+        </div>
         <div className="flex gap-2">
           <TextField
             className="flex-1 rounded border border-gray-300 px-3 py-2 text-sm"

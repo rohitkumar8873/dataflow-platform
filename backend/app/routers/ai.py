@@ -9,6 +9,7 @@ router = APIRouter(prefix="/api/ai", tags=["ai"])
 
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=3, max_length=500)
+    table: str | None = Field(None, max_length=300)  # "catalog.schema.table" from /info, or empty for all
 
 
 @router.get("/info")
@@ -25,4 +26,4 @@ def info():
 
 @router.post("/ask")
 def ask(body: AskRequest):
-    return ai_service.ask(body.question.strip())
+    return ai_service.ask(body.question.strip(), (body.table or "").strip() or None)
