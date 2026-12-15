@@ -1,0 +1,9 @@
+product_id,product_name,category,price,stock,added_date
+101,Wireless Mouse,Electronics,799.00,120,2024-03-01
+102,Office Chair,Furniture,5499.00,15,2024-03-05
+103,Notebook A5,Stationery,59.00,800,2024-03-07
+104,USB-C Cable,Electronics,349.00,300,2024-03-10
+105,Standing Desk,Furniture,18999.00,6,2024-03-12
+106,Gel Pen Pack,Stationery,120.00,450,2024-03-15
+107,Bluetooth Speaker,Electronics,2499.00,40,2024-03-18
+108,Bookshelf,Furniture,,10,2024-03-20
