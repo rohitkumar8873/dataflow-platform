@@ -12,11 +12,12 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import time
 
 from fastapi import Header, HTTPException, Request, status
 
-from app.core.config import get_settings
+from app.core.config import get_settings, use_catalog
 from app.core.workspace import Workspace, seal, unseal, use_workspace
 
 MIN_SECRET_LENGTH = 32
@@ -26,6 +27,8 @@ USER = "user"
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Read-only routes a guest still may not see (workspace identity and connection details)
 GUEST_BLOCKED_PREFIXES = ("/api/databricks",)
+# Unity Catalog names we accept from the browser: letters, digits and _ (safe to quote everywhere)
+CATALOG_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 
 
 def auth_required() -> bool:
@@ -133,10 +136,33 @@ def authorize(method: str, path: str, authorization: str | None) -> Workspace | 
     return None
 
 
-async def require_auth(request: Request, authorization: str | None = Header(default=None)) -> None:
-    """FastAPI dependency on every protected route.
+def _is_guest(authorization: str | None) -> bool:
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not token or not secret_ready():
+        return False
+    claims = read_token(token)
+    return bool(claims) and claims["role"] == GUEST
 
-    async on purpose: it runs in the request's own context, so the workspace set here is the one the route
-    (and databricks_service) sees. A sync dependency runs in a worker thread and the setting would be lost.
+
+def choose_catalog(header: str | None, authorization: str | None) -> str | None:
+    """The catalog the request asked for, or None for the default. Guests always use the default."""
+    if not header or _is_guest(authorization):
+        return None
+    name = header.strip()
+    if not CATALOG_RE.fullmatch(name):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid catalog name: use letters, digits and _ only.")
+    return name
+
+
+async def require_auth(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_dataflow_catalog: str | None = Header(default=None),
+) -> None:
+    """FastAPI dependency on every protected route: who may do what, on which workspace, in which catalog.
+
+    async on purpose: it runs in the request's own context, so the workspace and catalog set here are the ones
+    the route (and every service) sees. A sync dependency runs in a worker thread and the setting would be lost.
     """
     use_workspace(authorize(request.method, request.url.path, authorization))
+    use_catalog(choose_catalog(x_dataflow_catalog, authorization))

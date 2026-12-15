@@ -5,6 +5,8 @@ from app.schemas.catalog import CreateCatalogRequest, CreateSchemaRequest
 from app.services import catalog_service, databricks_service
 from app.core.workspace import current_workspace
 from app.services.databricks_service import current_host
+from app.core.config import use_catalog
+from app.services import setup_service
 
 router = APIRouter(prefix="/api/databricks", tags=["Databricks"])
 
@@ -32,7 +34,11 @@ def get_catalogs():
 
 @router.post("/catalogs", status_code=status.HTTP_201_CREATED)
 def create_catalog(request: CreateCatalogRequest):
-    return catalog_service.create_catalog(request.name, request.comment)
+    created = catalog_service.create_catalog(request.name, request.comment)
+    if request.setup:
+        use_catalog(request.name)  # only for the rest of this request: setup runs inside the new catalog
+        created["setup"] = setup_service.run_setup()
+    return created
 
 
 @router.get("/catalogs/{catalog}/schemas")

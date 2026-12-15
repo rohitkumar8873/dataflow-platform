@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { clearToken, getToken, LOGOUT_EVENT } from './authToken'
+import { getCatalog } from './catalogChoice'
 
 // One configured Axios instance for the whole app
 const apiClient = axios.create({
@@ -12,6 +13,8 @@ const apiClient = axios.create({
 apiClient.interceptors.request.use((config) => {
   const token = getToken()
   if (token) config.headers.Authorization = `Bearer ${token}`
+  const catalog = getCatalog()
+  if (catalog) config.headers['X-DataFlow-Catalog'] = catalog
   return config
 })
 

@@ -1,5 +1,15 @@
 import { useEffect, useState } from 'react'
 import { getSetupStatus, runWorkspaceSetup } from '../../services/setupService'
+import apiClient from '../../services/apiClient'
+import { getCatalog, setCatalog } from '../../services/catalogChoice'
+
+// Catalogs a user can pick (system and sample catalogs left out)
+async function fetchCatalogNames() {
+  const { data } = await apiClient.get('/api/databricks/catalogs', { timeout: 60000 })
+  return data
+    .filter((c) => !String(c.type || '').includes('SYSTEM') && c.name !== 'samples')
+    .map((c) => c.name)
+}
 
 // "Set up my workspace": shows what DataFlow needs in the current workspace and creates what is missing.
 // Safe to run again: every step uses IF NOT EXISTS on the backend.
@@ -10,6 +20,27 @@ function WorkspaceSetupCard() {
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState(null)
   const [runError, setRunError] = useState('')
+  const [catalogs, setCatalogs] = useState([])
+
+  useEffect(() => {
+    let active = true
+    fetchCatalogNames()
+      .then((names) => active && setCatalogs(names))
+      .catch(() => {}) // guests can't list catalogs: no dropdown for them
+    return () => {
+      active = false
+    }
+  }, [])
+
+  function refreshCatalogs() {
+    fetchCatalogNames().then(setCatalogs).catch(() => {})
+  }
+
+  // Switching catalog reloads the app, so every page loads its data from the new catalog
+  function chooseCatalog(event) {
+    setCatalog(event.target.value)
+    window.location.reload()
+  }
 
   useEffect(() => {
     let active = true
@@ -56,6 +87,21 @@ function WorkspaceSetupCard() {
       </div>
 
       <div className="space-y-4 px-6 py-4">
+        {catalogs.length > 0 && (
+          <label className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-700">
+            DataFlow catalog
+            <select value={getCatalog()} onChange={chooseCatalog} onFocus={refreshCatalogs}
+              className="rounded-md border border-slate-300 px-2 py-1 text-sm font-normal">
+              <option value="">Default</option>
+              {catalogs.map((name) => (
+                <option key={name} value={name}>{name}</option>
+              ))}
+            </select>
+            <span className="text-xs font-normal text-slate-500">
+              Every page works in this catalog. Each catalog has its own pipeline.
+            </span>
+          </label>
+        )}
         {!status && !loadError && <p className="text-sm text-slate-500">Checking this workspace…</p>}
         {loadError && <p className="text-sm text-red-600">{loadError}</p>}
 

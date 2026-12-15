@@ -16,6 +16,7 @@ class CreateObjectRequest(BaseModel):
 
 
 class CreateCatalogRequest(CreateObjectRequest):
+    setup: bool = True  # also create DataFlow's schemas, volume, tables and pipeline in it
     pass
 
 

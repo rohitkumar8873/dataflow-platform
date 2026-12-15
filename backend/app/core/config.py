@@ -1,3 +1,4 @@
+from contextvars import ContextVar
 from functools import lru_cache
 
 from pydantic import SecretStr
@@ -113,6 +114,41 @@ class Settings(BaseSettings):
 
 
 @lru_cache
-def get_settings() -> Settings:
-    """Create Settings once and reuse it everywhere."""
+def _base_settings() -> Settings:
+    """Create Settings once (from env/.env) and reuse it everywhere."""
     return Settings()
+
+
+# The catalog this request works in (Settings → "DataFlow catalog", sent as X-DataFlow-Catalog).
+# Each request runs in its own context, so one user's choice never affects another's.
+_catalog: ContextVar[str | None] = ContextVar("dataflow_catalog", default=None)
+
+
+def use_catalog(name: str | None) -> None:
+    _catalog.set(name)
+
+
+@lru_cache(maxsize=64)
+def _with_catalog(catalog: str) -> Settings:
+    """The same settings in another catalog. Each catalog gets its own pipeline, so they never share one."""
+    base = _base_settings()
+    return base.model_copy(update={
+        "databricks_catalog": catalog,
+        "databricks_bronze_pipeline_name": f"{base.databricks_bronze_pipeline_name}_{catalog}",
+    })
+
+
+def get_settings() -> Settings:
+    """Settings for this request: the base settings, in the catalog the request chose (if any)."""
+    catalog = _catalog.get()
+    if not catalog or catalog == _base_settings().databricks_catalog:
+        return _base_settings()
+    return _with_catalog(catalog)
+
+
+def _clear_settings_cache() -> None:
+    _base_settings.cache_clear()
+    _with_catalog.cache_clear()
+
+
+get_settings.cache_clear = _clear_settings_cache  # keeps get_settings.cache_clear() working as before

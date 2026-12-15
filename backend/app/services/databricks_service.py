@@ -68,7 +68,7 @@ def current_host() -> str:
 
 def workspace_key() -> str:
     """Per-workspace cache key (a hash; never contains the token)."""
-    return _workspace().cache_key
+    return f"{_workspace().cache_key}:{get_settings().databricks_catalog}"  # per workspace and catalog
 
 
 @lru_cache(maxsize=32)
