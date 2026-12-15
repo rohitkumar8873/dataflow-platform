@@ -25,7 +25,7 @@ Vercel ── React 19 + Vite + Tailwind (static SPA)
   ▼
 Render ── FastAPI backend
   │  - auth (single password, signed expiring tokens)
-  │  - services: uploads, sources, bronze, silver, gold, dashboards, ai, monitoring
+  │  - services: uploads, sources, bronze, silver, gold, dashboards, ai, monitoring, api_sources, export, github
   │  - SQL guard (sqlglot): SELECT-only, allowed schemas, row limit, timeout
   │  secrets: DATABRICKS_*, APP_PASSWORD, AUTH_SECRET  (backend env only)
   ▼
@@ -37,6 +37,7 @@ Databricks Free Edition (Unity Catalog: `dataflow`)
   SQL warehouse (2X-Small serverless) for queries; Model Serving (Llama 4 Maverick) for AI
 
 GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest · build)
+                          └─ CI green on main ──> GitHub Actions CD (Render deploy hook · databricks bundle deploy)
                 ──push──> Vercel and Render auto-deploy
 ```
 
@@ -65,9 +66,13 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - An AI assistant over Silver/Gold tables with a read-only SQL guard.
 - Pipeline monitoring from the pipeline event log.
 - Single-password login, CI, and free-tier deployment.
+- Guest (read-only) and connect-your-own-workspace logins.
+- AI-suggested Silver/Gold configs, and AI questions scoped to one table.
+- An HTTPS API source connector with keys in Databricks secrets.
+- Databricks Asset Bundle and full project export, push to GitHub, and CD with GitHub Actions.
 
 ### Out of scope (current version)
-- Multiple users, roles, or per-user permissions.
+- Full multi-user accounts with saved per-user permissions (today there are admin, guest and connect-your-own-workspace logins).
 - Streaming / real-time sources, CDC, and database connectors.
 - Scheduling (pipelines run on demand).
 - Writing data back to source systems.
@@ -80,17 +85,22 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - Free tiers (Databricks Free Edition, Render Free, Vercel Hobby, GitHub Actions on public repos) are used for learning and demos. They can change or be withdrawn at any time.
 - Data used in the demo is synthetic. Do not upload personal or confidential data.
 
-## Future scope (Phase 13 plan)
-- Run the pipeline directly from the Silver and Gold pages.
-- A guest mode to explore the app read-only without logging in.
-- A custom SQL step in Silver/Gold (validated SELECT, dry run, applied on every pipeline run).
-- Connect your own Databricks workspace, with a guide to generating a token and one-click workspace setup.
-- AI over an uploaded file, plus AI-suggested pipeline configs that you review before saving.
-- An API source connector (credentials stored in Databricks secrets).
-- Automatic Databricks Asset Bundle (DAB) generation from the metadata.
-- GitHub Actions CD: validate the bundle on a pull request, deploy on a push to `main`.
-- "Download project" zip, and "Deploy to my GitHub" (create repo, commit, set secrets, trigger the Action).
-- Later ideas: scheduling, alerts on failed runs or quality drops, lazy-loaded pages for a smaller bundle, and multi-user accounts.
+## Phase 13 upgrades (done 2026-12-15)
+
+- **Guest and connect logins:** explore the app read-only as a guest, or connect your own Databricks workspace. Your credentials are sealed in your session token on the backend and never reach React.
+- **AI-suggested configs:** "✨ Suggest with AI" on the Silver and Gold pages proposes a config and shows the SQL it compiles to. Nothing is saved until you review it.
+- **Ask about one table:** the AI assistant can be scoped to a single table. A query that touches any other table is refused.
+- **API source connector:** fetch JSON from an HTTPS API into Bronze landing. API keys are kept in the Databricks secret scope `dataflow`. Local, private and redirecting URLs are blocked.
+- **Databricks Asset Bundle:** Settings → Export downloads a bundle (pipeline + job) generated from the metadata. A copy lives in `bundle/`, and CI fails if it drifts from the real pipeline code.
+- **Project export:** one zip with the bundle plus every source, Silver, Gold and dashboard config as JSON.
+- **Push to GitHub:** with a fine-grained token (Contents: Read and write on one repo), DataFlow commits the export to a `dataflow-export` branch and gives you a compare link to open a pull request.
+- **CD:** when CI passes on `main`, GitHub Actions calls the Render deploy hook and runs `databricks bundle deploy`. Each job skips itself until its repo secrets (`RENDER_DEPLOY_HOOK_URL`, `DATABRICKS_HOST`, `DATABRICKS_TOKEN`) are set.
+
+## Future scope
+
+- Scheduling and alerts on failed runs or quality drops.
+- Lazy-loaded pages for a smaller frontend bundle.
+- Full multi-user accounts with per-user permissions.
 
 ## Run locally
 ```bash
@@ -114,11 +124,17 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
+Current suite: 179 backend tests (1 skipped without PyYAML) and 41 frontend tests. CI also fails if `bundle/src/bronze_pipeline.py` drifts from `backend/pipelines/bronze_pipeline.py`.
+
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.
 - Databricks credentials, `APP_PASSWORD` and `AUTH_SECRET` live only in Render's environment variables.
 - The only frontend variable is the public backend URL.
 - CORS allows only the local dev URL and the Vercel production URL.
+- API keys and the GitHub token are stored in Databricks secrets, are sent as `SecretStr`, and are never returned to the browser.
+- The API connector only allows `https` URLs whose every resolved IP is public, with no redirects, a 20s timeout and a 10 MB cap.
+- The project export refuses to build if anything that looks like a Databricks token is in it.
+- AI-suggested SQL goes through the same read-only check as the assistant before it is shown.
 
 ## Project structure
 ```
@@ -127,4 +143,6 @@ frontend/  React app (src/pages, src/components, src/services, src/utils)
 scripts/   check.sh and exploration scripts
 sample_data/  small synthetic CSV files
 .github/workflows/ci.yml
+.github/workflows/cd.yml
+bundle/   (generated Databricks Asset Bundle)
 ```
