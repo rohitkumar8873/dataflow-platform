@@ -14,13 +14,18 @@ export async function runWorkspaceSetup() {
 
 
 // Downloads the generated Databricks Asset Bundle (no credentials inside) for the current catalog.
-export async function downloadBundle() {
-  const response = await apiClient.get('/api/setup/bundle', { responseType: 'blob', timeout: 60000 })
+async function saveZip(path, fallbackName) {
+  const response = await apiClient.get(path, { responseType: 'blob', timeout: 120000 })
   const match = /filename="([^"]+)"/.exec(response.headers?.['content-disposition'] || '')
   const url = URL.createObjectURL(response.data)
   const link = document.createElement('a')
   link.href = url
-  link.download = match ? match[1] : 'dataflow_bundle.zip'
+  link.download = match ? match[1] : fallbackName
   link.click()
   URL.revokeObjectURL(url)
 }
+
+export const downloadBundle = () => saveZip('/api/setup/bundle', 'dataflow_bundle.zip')
+
+// Bundle + every saved config of the current catalog as JSON (no credentials inside).
+export const downloadProject = () => saveZip('/api/setup/project', 'dataflow_project.zip')

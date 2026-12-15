@@ -37,3 +37,12 @@ def download_bundle():
     data, filename = bundle_service.build_zip()
     return Response(data, media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@router.get("/project")
+def download_project():
+    from fastapi.responses import Response  # local imports keep the file header unchanged
+    from app.services import project_service
+    archive, filename = project_service.build_zip()
+    return Response(archive, media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
