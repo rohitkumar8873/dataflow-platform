@@ -12,6 +12,7 @@ from app.routers import setup as setup_router
 from app.core.errors import register_error_handlers
 from app.routers import ai_suggest as ai_suggest_router
 from app.routers import api_sources as api_sources_router
+from app.routers import github as github_router
 
 settings = get_settings()
 setup_logging()
@@ -43,6 +44,7 @@ app.include_router(databricks.router, dependencies=protected)
 app.include_router(uploads.router, dependencies=protected)
 app.include_router(sources.router, dependencies=protected)
 app.include_router(api_sources_router.router, dependencies=protected)
+app.include_router(github_router.router, dependencies=protected)
 app.include_router(bronze.router, dependencies=protected)
 app.include_router(setup_router.router, dependencies=protected)
 app.include_router(ai_suggest_router.router, dependencies=protected)
