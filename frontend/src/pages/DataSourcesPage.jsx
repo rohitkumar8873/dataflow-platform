@@ -5,6 +5,7 @@ import ObjectCard from '../components/catalog/ObjectCard'
 import PreviewTable from '../components/upload/PreviewTable'
 import { useAsyncData } from '../hooks/useAsyncData'
 import * as sources from '../services/sourceService'
+import ApiSourceCard from '../components/sources/ApiSourceCard'
 
 const buttonClass =
   'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50'
@@ -68,6 +69,7 @@ function DataSourcesPage() {
 
   return (
     <div className="space-y-6">
+      <ApiSourceCard onLanded={reload} />
       <Card
         title="Data sources"
         action={
