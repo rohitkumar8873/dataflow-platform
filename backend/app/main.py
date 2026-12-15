@@ -10,6 +10,7 @@ from app.core.logging_config import setup_logging
 from app.routers import auth, databricks, health, uploads, sources, bronze, silver, gold, dashboards, ai, monitoring
 from app.routers import setup as setup_router
 from app.core.errors import register_error_handlers
+from app.routers import ai_suggest as ai_suggest_router
 
 settings = get_settings()
 setup_logging()
@@ -42,6 +43,7 @@ app.include_router(uploads.router, dependencies=protected)
 app.include_router(sources.router, dependencies=protected)
 app.include_router(bronze.router, dependencies=protected)
 app.include_router(setup_router.router, dependencies=protected)
+app.include_router(ai_suggest_router.router, dependencies=protected)
 app.include_router(silver.router, dependencies=protected)
 app.include_router(gold.router, dependencies=protected)
 app.include_router(dashboards.router, dependencies=protected)

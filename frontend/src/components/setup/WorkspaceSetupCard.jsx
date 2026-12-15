@@ -1,15 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getSetupStatus, runWorkspaceSetup } from '../../services/setupService'
-import apiClient from '../../services/apiClient'
 import { getCatalog, setCatalog } from '../../services/catalogChoice'
-
-// Catalogs a user can pick (system and sample catalogs left out)
-async function fetchCatalogNames() {
-  const { data } = await apiClient.get('/api/databricks/catalogs', { timeout: 60000 })
-  return data
-    .filter((c) => !String(c.type || '').includes('SYSTEM') && c.name !== 'samples')
-    .map((c) => c.name)
-}
+import { fetchCatalogNames } from '../../services/catalogList'
 
 // "Set up my workspace": shows what DataFlow needs in the current workspace and creates what is missing.
 // Safe to run again: every step uses IF NOT EXISTS on the backend.
