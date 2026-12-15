@@ -1,6 +1,7 @@
 """Set up the current workspace for DataFlow (the server's, or a connected user's)."""
 from fastapi import APIRouter, HTTPException, status
 
+from app.core.config import _base_settings, get_settings
 from app.services import setup_service
 
 router = APIRouter(prefix="/api/setup", tags=["setup"])
@@ -19,3 +20,11 @@ def get_setup_status() -> dict:
 def set_up_workspace() -> dict:
     """Creates whatever is missing (IF NOT EXISTS everywhere) and deploys the pipeline. Safe to run again."""
     return setup_service.run_setup()
+
+
+@router.get("/catalog")
+def current_catalog() -> dict:
+    """The catalog this request works in, for the badge on every page. Settings only: no Databricks call."""
+    current = get_settings().databricks_catalog
+    default = _base_settings().databricks_catalog
+    return {"catalog": current, "default": default, "is_default": current == default}

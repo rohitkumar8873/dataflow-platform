@@ -6,6 +6,8 @@ import PreviewTable from '../components/upload/PreviewTable'
 import { useAsyncData } from '../hooks/useAsyncData'
 import * as bronze from '../services/bronzeService'
 import { listSources } from '../services/sourceService'
+import RunDetailsDrawer from '../components/pipeline/RunDetailsDrawer'
+import { useElapsed } from '../hooks/useElapsed'
 
 const buttonClass =
   'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50'
@@ -28,6 +30,7 @@ function PipelineCard({ onCompleted }) {
   const [error, setError] = useState(null)
   const [starting, setStarting] = useState(false)
   const [pollKey, setPollKey] = useState(0) // bump to start polling again
+  const [detailsOpen, setDetailsOpen] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -71,9 +74,12 @@ function PipelineCard({ onCompleted }) {
 
   const update = status?.update
   const busy = starting || update?.is_active
+  const elapsed = useElapsed(update?.creation_time, update?.is_active)
 
   return (
     <Card title="Bronze pipeline" action={badgeFor(update)}>
+      <RunDetailsDrawer open={detailsOpen} updateId={update?.update_id}
+        onClose={() => setDetailsOpen(false)} errors={status?.errors ?? []} />
       <div className="flex flex-wrap items-center gap-2">
         <button onClick={() => run(false)} disabled={busy} className={primaryButtonClass}>
           <Play className="h-4 w-4" /> {busy ? 'Running...' : 'Run pipeline'}
@@ -81,9 +87,16 @@ function PipelineCard({ onCompleted }) {
         <button onClick={() => run(true)} disabled={busy} className={buttonClass}>
           <RotateCcw className="h-4 w-4" /> Full refresh
         </button>
+        <button onClick={() => setPollKey((k) => k + 1)} className={buttonClass}>
+          <RefreshCw className="h-4 w-4" /> Refresh
+        </button>
+        <button onClick={() => setDetailsOpen(true)} disabled={!update} className={buttonClass}>
+          Details
+        </button>
         {update && (
           <span className="text-xs text-slate-500">
             Last run started {new Date(update.creation_time).toLocaleString()}
+            {elapsed && ` · running for ${elapsed}`}
           </span>
         )}
       </div>

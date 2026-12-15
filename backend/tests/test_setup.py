@@ -62,3 +62,7 @@ def test_only_tables_for_the_script(calls):
 def test_routes_exist():
     paths = app.openapi()["paths"]
     assert "get" in paths["/api/setup/status"] and "post" in paths["/api/setup/workspace"]
+
+
+def test_catalog_route_exists():
+    assert "get" in app.openapi()["paths"]["/api/setup/catalog"]
