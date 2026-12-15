@@ -114,6 +114,10 @@ function AuthGate({ children }) {
     return (
       <>
         <LoginPage onSuccess={() => setState('open')} />
+        <button type="button" onClick={() => window.location.assign('/guide')}
+          className="fixed right-4 top-4 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-indigo-700 shadow-sm hover:bg-indigo-50">
+          How to use DataFlow
+        </button>
         {(guestAllowed || connectAllowed) && (
           <div className="fixed bottom-8 left-1/2 flex w-max max-w-[90vw] -translate-x-1/2 flex-col items-center gap-2 text-center">
             <div className="flex flex-wrap justify-center gap-2">

@@ -1,4 +1,4 @@
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, useLocation } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
 import PlaceholderPage from './pages/PlaceholderPage'
 import NotFoundPage from './pages/NotFoundPage'
@@ -14,6 +14,7 @@ import DashboardPage from './pages/DashboardPage'
 import AssistantPage from './pages/AssistantPage'
 import MonitoringPage from './pages/MonitoringPage'
 import AuthGate from './components/auth/AuthGate'
+import GuidePage from './pages/GuidePage'
 
 // Modules that have a real page. Anything not listed shows the placeholder.
 const pageComponents = {
@@ -30,6 +31,10 @@ const pageComponents = {
 }
 
 function App() {
+  // The guide is public: it shows without the login screen and without calling the backend
+  const { pathname } = useLocation()
+  if (pathname === '/guide') return <GuidePage />
+
   return (
     // AuthGate shows the login screen first when the backend has a password set
     <AuthGate>

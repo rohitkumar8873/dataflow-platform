@@ -9,6 +9,7 @@ import {
   Bot,
   Activity,
   Settings,
+  BookOpen,
 } from 'lucide-react'
 
 // Single source of truth for every module in the app.
@@ -34,4 +35,6 @@ export const navigationItems = [
     description: 'Track pipeline executions, durations, failures and data quality.' },
   { path: '/settings', label: 'Settings', icon: Settings, phase: 3,
     description: 'Databricks connection, catalogs, schemas and app preferences.' },
+  { path: '/guide', label: 'How to use', icon: BookOpen, phase: 13,
+    description: 'Step-by-step guide with screenshots for every page.' },
 ]
