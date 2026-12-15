@@ -577,6 +577,156 @@ export const guideSections = [
     ]
   },
   {
+    "id": "builder",
+    "nav": "AI Pipeline Builder",
+    "step": "Step 6c",
+    "title": "Build a whole pipeline from one file with AI",
+    "blocks": [
+      {
+        "type": "text",
+        "text": "The AI Pipeline Builder is the fastest way in. Give it one file. The AI reads the column names and a few sample rows, then plans the Silver cleaning rules, one Gold table and the dashboard charts. You check and change the plan, then one Build click creates everything. It works with CSV, Excel (.xlsx), JSON and Parquet files."
+      },
+      {
+        "type": "shot",
+        "img": "builder1.jpg",
+        "alt": "AI Pipeline Builder page with the file drop zone, source name, goal and Make a plan button",
+        "items": [
+          [
+            "Your file",
+            "Drag a file here or click to browse. Excel files are turned into CSV before they are stored, because the Bronze pipeline can't read Excel directly. You don't need to do anything for that."
+          ],
+          [
+            "Source name",
+            "Filled in from the file name. It must be a new name: it becomes the Bronze and Silver table name, and a name that already has files would mix two datasets."
+          ],
+          [
+            "What do you want to see? (optional)",
+            "Tell the AI your goal in plain words, for example \"revenue by city\". Click a chip to use an example. Leave it empty to let the AI choose."
+          ],
+          [
+            "Make a plan",
+            "Asks the AI for the plan. Nothing is stored yet, so you can try again as often as you like."
+          ]
+        ]
+      },
+      {
+        "type": "shot",
+        "img": "builder2.jpg",
+        "alt": "The AI's answer with explanation, file preview and the Silver rules",
+        "items": [
+          [
+            "Your request",
+            "The file and source name you sent, shown like a chat message."
+          ],
+          [
+            "The AI's explanation",
+            "A short summary of what the plan does and why."
+          ],
+          [
+            "File preview",
+            "Click to see the columns and the first rows the AI looked at."
+          ],
+          [
+            "Silver: cleaning rules",
+            "The Silver table name and the primary key. The newest row for each key is kept, so duplicates disappear."
+          ],
+          [
+            "One rule per row",
+            "The AI's cleaning rules for Silver, one per line. The next picture shows how to remove, add and change them."
+          ]
+        ]
+      },
+      {
+        "type": "shot",
+        "img": "builder3.jpg",
+        "alt": "The plan with cleaning rules, checks, the Gold table, charts, the Add or change buttons and the Build button",
+        "items": [
+          [
+            "Rules and checks",
+            "Each line is one rule (such as \"cast to int\" or \"trim\") or one data quality check. Click the x at the end of a line to remove it. warn keeps a failing row and counts it, drop removes it, quarantine removes it and keeps a copy."
+          ],
+          [
+            "Add or change",
+            "Every part (Silver, Gold, Dashboard) has this button. It opens the full editor so you can add your own rules, measures and charts. See \"Add your own rules and charts\" below."
+          ],
+          [
+            "Gold table name",
+            "Change the end of the name. The start is always the source name, so the builder can never overwrite a Gold table you already have."
+          ],
+          [
+            "Group by and measures",
+            "One Gold row per group (here, per region), with the numbers to calculate for each group. One measure always stays, so its x is greyed out when it is the last one."
+          ],
+          [
+            "Dashboard charts",
+            "Change a chart's title or type (bar, line, pie, table, kpi), or remove it with the x."
+          ],
+          [
+            "Build, or change your request",
+            "Build pipeline and dashboard creates everything. Change file or goal goes back to the form with your file still chosen, so you can ask the AI again. Start over clears everything."
+          ]
+        ]
+      },
+      {
+        "type": "heading",
+        "text": "Add your own rules and charts"
+      },
+      {
+        "type": "text",
+        "text": "Each part of the plan (Silver, Gold and Dashboard) has an \"Add or change\" button. It opens the same editor as the Silver, Gold and Dashboard Builder pages: rules for every column (trim, case, cast, date formats, value map, fill empty values, rename, drop), derived columns, a row filter and checks for Silver; group-by columns and measures for Gold; and \"Add chart\" for the dashboard. Click Apply to keep your changes or Cancel to drop them. If a change doesn't fit, for example a chart without a title, the editor shows the reason and stays open."
+      },
+      {
+        "type": "tip",
+        "label": "Changes stay consistent",
+        "text": "If you remove a Gold column that a chart uses, that chart becomes a KPI (one total) instead of breaking. If a Silver change would remove every column the Gold measures use, Apply refuses it and tells you to change Gold first."
+      },
+      {
+        "type": "shot",
+        "img": "builder4.jpg",
+        "alt": "Build progress with five finished steps and buttons to open the results",
+        "items": [
+          [
+            "The five Build steps",
+            "Store the file, build Bronze, save Silver and run, save Gold and run, save the dashboard. The pipeline runs three times because each layer is checked against the real table before it. Expect about 3 to 4 minutes."
+          ],
+          [
+            "Open the dashboard",
+            "Opens the Dashboard Builder, where the new dashboard is saved under the Gold table's name."
+          ],
+          [
+            "Bronze, Silver and Gold",
+            "Open the layer pages to see the new tables. You can keep changing the rules there at any time."
+          ],
+          [
+            "Build another",
+            "Starts again with a new file."
+          ]
+        ]
+      },
+      {
+        "type": "faq",
+        "items": [
+          [
+            "A step failed. Do I start again?",
+            "No. The failed step shows the reason, and \"Retry from this step\" continues from there; finished steps are kept. While it's stopped you can change the plan, for example remove the rule that failed, and then retry."
+          ],
+          [
+            "It says the source name already exists.",
+            "Pick a new source name. To replace an old source, disable it on the Bronze page first, then use a new name."
+          ],
+          [
+            "Is my whole file sent to the AI?",
+            "No. The AI sees the column names, their types and up to 20 sample rows, never the whole file, and never any password or token. Everything it suggests is checked by the same rules as the hand-made forms, and custom SQL is never accepted from it."
+          ],
+          [
+            "Can guests use it?",
+            "No. Building stores files and runs pipelines, so it needs the password or your own connected Databricks."
+          ]
+        ]
+      }
+    ]
+  },
+  {
     "id": "settings",
     "nav": "Settings",
     "step": "Step 7",

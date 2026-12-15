@@ -15,6 +15,7 @@ import AssistantPage from './pages/AssistantPage'
 import MonitoringPage from './pages/MonitoringPage'
 import AuthGate from './components/auth/AuthGate'
 import GuidePage from './pages/GuidePage'
+import BuilderPage from './pages/BuilderPage'
 
 // Modules that have a real page. Anything not listed shows the placeholder.
 const pageComponents = {
@@ -28,6 +29,7 @@ const pageComponents = {
   '/dashboards': DashboardPage,
   '/assistant': AssistantPage,
   '/monitoring': MonitoringPage,
+  '/builder': BuilderPage,
 }
 
 function App() {

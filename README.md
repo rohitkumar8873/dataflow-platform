@@ -70,6 +70,7 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - AI-suggested Silver/Gold configs, and AI questions scoped to one table.
 - An HTTPS API source connector with keys in Databricks secrets.
 - Databricks Asset Bundle and full project export, push to GitHub, and CD with GitHub Actions.
+- AI Pipeline Builder: one file (CSV, Excel, JSON or Parquet) becomes Bronze, Silver, Gold and a dashboard from one AI plan and one Build click.
 
 ### Out of scope (current version)
 - Full multi-user accounts with saved per-user permissions (today there are admin, guest and connect-your-own-workspace logins).
@@ -95,6 +96,14 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **Project export:** one zip with the bundle plus every source, Silver, Gold and dashboard config as JSON.
 - **Push to GitHub:** with a fine-grained token (Contents: Read and write on one repo), DataFlow commits the export to a `dataflow-export` branch and gives you a compare link to open a pull request.
 - **CD:** when CI passes on `main`, GitHub Actions calls the Render deploy hook and runs `databricks bundle deploy`. Each job skips itself until its repo secrets (`RENDER_DEPLOY_HOOK_URL`, `DATABRICKS_HOST`, `DATABRICKS_TOKEN`) are set.
+
+## Phase 14: AI Pipeline Builder (done 2026-12-15)
+
+- **One file to a dashboard:** on the AI Pipeline Builder page, drop a CSV, Excel (.xlsx), JSON or Parquet file and optionally type a goal such as "revenue by city". The AI reads the column names, types and up to 20 sample rows, and returns one plan: Silver cleaning rules, one Gold table and 1 to 4 dashboard charts.
+- **Editable plan:** remove any rule with one click, or open "Add or change" for the same editors as the Silver, Gold and Dashboard pages. Edits keep the plan consistent (charts follow Gold changes).
+- **One Build click:** stores the file (Excel is converted to CSV, JSON Lines to a JSON array, because Auto Loader reads neither), registers the Bronze source, then runs the pipeline between the Silver, Gold and dashboard saves, because each save is checked against the real table before it. Takes about 3 to 4 minutes. A failed step can be retried without redoing the finished ones.
+- **Safe by design:** the plan stores nothing; the AI's answer passes the same pydantic models as the forms; unknown columns and custom SQL from the AI are dropped; the source name must be new and the Gold name always starts with it, so nothing existing is overwritten. Guests can't use it.
+- New routes: `POST /api/builder/plan` and `POST /api/builder/land`. Everything else reuses the existing routes.
 
 ## Future scope
 
@@ -124,7 +133,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 179 backend tests (1 skipped without PyYAML) and 41 frontend tests. CI also fails if `bundle/src/bronze_pipeline.py` drifts from `backend/pipelines/bronze_pipeline.py`.
+Current suite: 190 backend tests (1 skipped without PyYAML) and 65 frontend tests. CI also fails if `bundle/src/bronze_pipeline.py` drifts from `backend/pipelines/bronze_pipeline.py`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.
@@ -135,6 +144,7 @@ Current suite: 179 backend tests (1 skipped without PyYAML) and 41 frontend test
 - The API connector only allows `https` URLs whose every resolved IP is public, with no redirects, a 20s timeout and a 10 MB cap.
 - The project export refuses to build if anything that looks like a Databricks token is in it.
 - AI-suggested SQL goes through the same read-only check as the assistant before it is shown.
+- The AI Pipeline Builder sends the model only column names, types and up to 20 sample rows, never a whole file or any credential, and never accepts custom SQL from it.
 
 ## Project structure
 ```

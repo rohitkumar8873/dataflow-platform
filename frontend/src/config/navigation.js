@@ -10,6 +10,7 @@ import {
   Activity,
   Settings,
   BookOpen,
+  Sparkles,
 } from 'lucide-react'
 
 // Single source of truth for every module in the app.
@@ -31,6 +32,8 @@ export const navigationItems = [
     description: 'Build interactive charts and KPI cards from Gold tables.' },
   { path: '/assistant', label: 'AI Data Assistant', icon: Bot, phase: 9,
     description: 'Ask questions about your datasets in plain English.' },
+  { path: '/builder', label: 'AI Pipeline Builder', icon: Sparkles, phase: 14,
+    description: 'Upload one file; the AI plans Silver, Gold and a dashboard, and one click builds them.' },
   { path: '/monitoring', label: 'Pipeline Monitoring', icon: Activity, phase: 10,
     description: 'Track pipeline executions, durations, failures and data quality.' },
   { path: '/settings', label: 'Settings', icon: Settings, phase: 3,
