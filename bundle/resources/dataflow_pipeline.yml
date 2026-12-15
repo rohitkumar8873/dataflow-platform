@@ -1,0 +1,16 @@
+resources:
+  pipelines:
+    dataflow_pipeline:
+      name: "dataflow_bronze"
+      catalog: "dataflow"
+      schema: "bronze"
+      serverless: true
+      continuous: false
+      channel: "CURRENT"
+      configuration:
+        dataflow.bronze_config_table: "dataflow.metadata.bronze_sources"
+        dataflow.silver_config_table: "dataflow.metadata.silver_configs"
+        dataflow.gold_config_table: "dataflow.metadata.gold_configs"
+      libraries:
+        - file:
+            path: "../src/bronze_pipeline.py"

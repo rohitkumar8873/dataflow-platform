@@ -1,0 +1,51 @@
+# Deploys only after CI passed on a push to main. Each job skips itself until its secrets exist.
+# Secrets live in GitHub (Settings -> Secrets and variables -> Actions), never in the repo or in React.
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    env:
+      HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+    steps:
+      - name: Trigger the Render deploy
+        if: env.HOOK != ''
+        run: curl -fsS -X POST "$HOOK" > /dev/null && echo "Render deploy triggered"
+      - name: Skip (no hook configured)
+        if: env.HOOK == ''
+        run: echo "RENDER_DEPLOY_HOOK_URL is not set - skipping the Render deploy"
+
+  databricks-bundle:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    defaults:
+      run:
+        working-directory: bundle
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }} # exactly the commit CI tested
+      - name: Skip (no Databricks secrets)
+        if: env.DATABRICKS_TOKEN == ''
+        run: echo "DATABRICKS_HOST / DATABRICKS_TOKEN are not set - skipping the bundle deploy"
+      - uses: databricks/setup-cli@main
+        if: env.DATABRICKS_TOKEN != ''
+      - name: Validate
+        if: env.DATABRICKS_TOKEN != ''
+        run: databricks bundle validate
+      - name: Deploy (development mode, names get a [dev] prefix)
+        if: env.DATABRICKS_TOKEN != ''
+        run: databricks bundle deploy

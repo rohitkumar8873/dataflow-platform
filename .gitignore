@@ -16,3 +16,5 @@ dist/
 # ---------- OS / editor ----------
 .DS_Store
 *.log
+# Databricks CLI working folder for the exported bundle
+bundle/.databricks/

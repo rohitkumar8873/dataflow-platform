@@ -27,6 +27,8 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Unit tests
         run: pytest -q
+      - name: Bundle code matches the app's pipeline
+        run: cmp ../bundle/src/bronze_pipeline.py pipelines/bronze_pipeline.py
 
   frontend:
     runs-on: ubuntu-latest
