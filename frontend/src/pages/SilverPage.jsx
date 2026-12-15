@@ -8,6 +8,7 @@ import { Choice, Dropdown, TextField } from '../components/ui/FormControls'
 import { listBronzeSources } from '../services/bronzeService'
 import { getSilverOptions, getSilverSource, previewSilver, saveSilverConfig } from '../services/silverService'
 import { configFromForm, emptyDerived, emptyExpectation, formFromConfig } from '../utils/silverRules'
+import { suggestSilver } from '../services/aiSuggestService'
 
 const field = 'w-full rounded border border-gray-300 px-3 py-2 text-sm'
 const card = 'space-y-4 rounded-lg border bg-white p-4'
@@ -23,6 +24,8 @@ export default function SilverPage() {
   const [result, setResult] = useState(null)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const [bronzeColumns, setBronzeColumns] = useState([])
+  const [suggestedSql, setSuggestedSql] = useState('')
 
   // Once: Bronze sources for the picker + allowed option values for the editor
   useEffect(() => {
@@ -53,6 +56,7 @@ export default function SilverPage() {
       .then((data) => {
         if (!active) return
         setForm(formFromConfig(data.bronze_columns, data.saved?.config))
+        setBronzeColumns(data.bronze_columns)
         setSavedAt(data.saved?.updated_at || null)
       })
       .catch((e) => active && setError(e.message))
@@ -67,6 +71,24 @@ export default function SilverPage() {
     setForm((current) => ({ ...current, [key]: value }))
     setResult(null)
     setNotice('')
+  }
+
+  // AI suggestion: fills the form like opening a saved config. Nothing is saved.
+  async function suggestWithAi() {
+    setBusy('ai')
+    setError('')
+    setNotice('')
+    try {
+      const suggestion = await suggestSilver(source)
+      setForm(formFromConfig(bronzeColumns, suggestion.config))
+      setSuggestedSql(suggestion.sql || '')
+      setResult(null)
+      setNotice(`AI suggestion loaded. ${suggestion.explanation} Review it, click Dry run, then Save. Nothing is saved yet.`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy('')
+    }
   }
 
   // Dry run (nothing is written) or Save (the backend dry-runs again, then saves)
@@ -99,9 +121,14 @@ export default function SilverPage() {
       </p>
 
       <section className="space-y-2 rounded-lg border bg-white p-4">
-        <label className="block text-sm font-medium" htmlFor="silver-source">
-          Source
-        </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="block text-sm font-medium" htmlFor="silver-source">
+            Source
+          </label>
+          <button type="button" onClick={suggestWithAi} disabled={!source || !form || Boolean(busy)} className="rounded-md border border-violet-300 bg-violet-50 px-3 py-2 text-sm font-medium text-violet-700 hover:bg-violet-100 disabled:opacity-50">
+            {busy === 'ai' ? 'Asking the AI…' : '✨ Suggest with AI'}
+          </button>
+        </div>
         <Dropdown id="silver-source" className={field} value={source} onChange={(e) => chooseSource(e.target.value)}>
           <Choice value="">Choose a Bronze source…</Choice>
           {sources.map((s) => (
@@ -111,6 +138,14 @@ export default function SilverPage() {
             </Choice>
           ))}
         </Dropdown>
+        {(result?.sql || suggestedSql) && (
+          <details open className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs">
+            <summary className="cursor-pointer font-medium text-slate-700">
+              {result?.sql ? 'SQL from the last dry run' : 'SQL for the AI suggestion'} (read-only: this is what the pipeline runs)
+            </summary>
+            <pre className="mt-2 overflow-x-auto whitespace-pre-wrap text-slate-700">{result?.sql || suggestedSql}</pre>
+          </details>
+        )}
         {source && !loading && form && (
           <p className="text-xs text-gray-500">
             {savedAt ? `Saved rules loaded (last saved ${new Date(savedAt).toLocaleString()})` : 'No saved rules yet'}

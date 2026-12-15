@@ -6,6 +6,7 @@ import RuleListEditor from '../components/silver/RuleListEditor'
 import { Choice, Dropdown, TextField } from '../components/ui/FormControls'
 import { getGoldOptions, getSilverTables, listGoldTables, previewGold, saveGoldTable } from '../services/goldService'
 import { configFromForm, emptyForm, emptyMeasure, formFromConfig } from '../utils/goldRules'
+import { suggestGold } from '../services/aiSuggestService'
 
 const field = 'w-full rounded border border-gray-300 px-3 py-2 text-sm'
 const card = 'space-y-4 rounded-lg border bg-white p-4'
@@ -39,6 +40,7 @@ export default function GoldPage() {
   const [result, setResult] = useState(null)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const [suggestedSql, setSuggestedSql] = useState('')
 
   const loadSaved = () => listGoldTables().then(setSaved)
 
@@ -55,6 +57,25 @@ export default function GoldPage() {
   }, [])
 
   const columnsOf = (name) => tables.find((t) => t.name === name)?.columns.map((c) => c.name) || []
+  // AI suggestion for the chosen base table: fills the form only. Nothing is saved.
+  async function suggestWithAi() {
+    setBusy('ai')
+    setError('')
+    setNotice('')
+    try {
+      const suggestion = await suggestGold(form.base)
+      const name = [form.base, 'by', ...(suggestion.config.group_by || [])].join('_').slice(0, 60)
+      setForm(formFromConfig(name, suggestion.config))
+      setSuggestedSql(suggestion.sql || '')
+      setResult(null)
+      setNotice(`AI suggestion loaded. ${suggestion.explanation} Check the name, click Dry run, then Save. Nothing is saved yet.`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy('')
+    }
+  }
+
   const baseColumns = columnsOf(form.base)
   const joinColumns = form.useJoin ? columnsOf(form.join.source) : []
   // Every column the Gold table can use (base table first, like the backend)
@@ -143,7 +164,12 @@ export default function GoldPage() {
       </section>
 
       <section className={card}>
-        <h2 className="text-lg font-semibold">2. Data</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">2. Data</h2>
+          <button type="button" onClick={suggestWithAi} disabled={!form.base || Boolean(busy)} className="rounded-md border border-violet-300 bg-violet-50 px-3 py-2 text-sm font-medium text-violet-700 hover:bg-violet-100 disabled:opacity-50">
+            {busy === 'ai' ? 'Asking the AI…' : '✨ Suggest with AI'}
+          </button>
+        </div>
         <Pick
           id="gold-base"
           text="Base Silver table"
@@ -152,6 +178,14 @@ export default function GoldPage() {
           placeholder="Choose a Silver table…"
           onChange={(base) => update({ base, groupBy: [], measures: [] })}
         />
+        {!result?.sql && suggestedSql && (
+          <details open className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs">
+            <summary className="cursor-pointer font-medium text-slate-700">
+              {result?.sql ? 'SQL from the last dry run' : 'SQL for the AI suggestion'} (read-only: this is what the pipeline runs)
+            </summary>
+            <pre className="mt-2 overflow-x-auto whitespace-pre-wrap text-slate-700">{result?.sql || suggestedSql}</pre>
+          </details>
+        )}
         <button
           type="button"
           className="text-sm text-indigo-700 hover:underline disabled:opacity-50"

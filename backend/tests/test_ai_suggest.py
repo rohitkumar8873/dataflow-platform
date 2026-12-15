@@ -21,6 +21,8 @@ def fake(monkeypatch):
         calls.append(user)
         return replies.pop(0)
     monkeypatch.setattr(ai, "_chat", chat)
+    monkeypatch.setattr(ai, "compiled_sql_silver", lambda source, config: "SELECT 1 AS silver")
+    monkeypatch.setattr(ai, "compiled_sql_gold", lambda config: "SELECT 1 AS gold")
     return replies, calls
 
 
@@ -73,3 +75,9 @@ def test_gold_base_is_forced_and_no_join(fake):
 def test_routes_exist():
     paths = app.openapi()["paths"]
     assert "post" in paths["/api/ai/suggest/silver"] and "post" in paths["/api/ai/suggest/gold"]
+
+
+def test_suggestion_includes_the_compiled_sql(fake):
+    replies, _ = fake
+    replies.append(json.dumps(SILVER_OK))
+    assert ai.suggest_silver("company_data")["sql"] == "SELECT 1 AS silver"

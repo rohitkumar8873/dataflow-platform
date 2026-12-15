@@ -110,6 +110,24 @@ def _prompt_data(table: str, columns: list[str], rows: list[dict]) -> str:
     return f"Table: {table}\nColumns: {', '.join(columns)}\nSample rows (one JSON object per line):\n{sample}"
 
 
+# ---------- The SQL the pipeline would run for a config (built by our compiler, not by the AI) ----------
+def compiled_sql_silver(source_name: str, config: SilverConfigRequest) -> str:
+    from app.services import silver_service  # local import: only needed here
+    return silver_service.build_sql(source_name, silver_service.compile_config(source_name, config))
+
+
+def compiled_sql_gold(config: GoldConfigRequest) -> str:
+    from app.services import gold_service  # local import: only needed here
+    return gold_service.compile_config(config)["sql"]
+
+
+def _safe_sql(build) -> str:
+    try:
+        return build()
+    except Exception as error:  # noqa: BLE001 - the suggestion is still useful without its SQL
+        return f"-- SQL not available: {_first_line(error)}"
+
+
 # ---------- Silver ----------
 SILVER_SYSTEM = """You are a careful data engineer. Suggest cleaning rules that turn a raw Bronze table into a clean Silver table.
 Reply with JSON only, no prose outside it: {{"config": CONFIG, "explanation": "2-4 short sentences"}}
@@ -136,7 +154,8 @@ def suggest_silver(source_name: str) -> dict:
 
     system = SILVER_SYSTEM.format(schema=json.dumps(SilverConfigRequest.model_json_schema()))
     config, explanation = _suggest(SilverConfigRequest, system, _prompt_data(table, columns, rows), fix)
-    return {"source_name": source_name, "table": table, "config": config.model_dump(mode="json"), "explanation": explanation}
+    return {"source_name": source_name, "table": table, "config": config.model_dump(mode="json"), "explanation": explanation,
+            "sql": _safe_sql(lambda: compiled_sql_silver(source_name, config))}
 
 
 # ---------- Gold ----------
@@ -164,4 +183,5 @@ def suggest_gold(source_name: str) -> dict:
 
     system = GOLD_SYSTEM.format(base=source_name, schema=json.dumps(GoldConfigRequest.model_json_schema()))
     config, explanation = _suggest(GoldConfigRequest, system, _prompt_data(table, columns, rows), fix)
-    return {"source_name": source_name, "table": table, "config": config.model_dump(mode="json"), "explanation": explanation}
+    return {"source_name": source_name, "table": table, "config": config.model_dump(mode="json"), "explanation": explanation,
+            "sql": _safe_sql(lambda: compiled_sql_gold(config))}
