@@ -28,3 +28,12 @@ def current_catalog() -> dict:
     current = get_settings().databricks_catalog
     default = _base_settings().databricks_catalog
     return {"catalog": current, "default": default, "is_default": current == default}
+
+
+@router.get("/bundle")
+def download_bundle():
+    from fastapi.responses import Response  # local imports keep the file header unchanged
+    from app.services import bundle_service
+    data, filename = bundle_service.build_zip()
+    return Response(data, media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
