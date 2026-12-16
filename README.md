@@ -133,9 +133,16 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - Built on the run summaries Pipeline Monitoring already reads from the event log (and caches), so runs that were already looked at cost no extra warehouse time. Actions come from the saved Silver rules.
 - New read-only route: `GET /api/monitoring/quality?limit=10`.
 
+## Phase 19: scheduling from the UI (done 2026-12-16)
+
+- **Schedule card on Pipeline Monitoring:** run the pipeline every 1–12 hours, daily at a time, or weekly on chosen days, in your time zone. It shows the schedule in plain words, the next 3 run times and the latest scheduled runs (with links to Databricks), and has Pause/Resume and Remove (asks first).
+- **How:** one Databricks job per catalog, `dataflow_medallion_<catalog> schedule`, with a single pipeline task, a Quartz cron, `max_concurrent_runs=1` and the tag `created_by=dataflow`. Saving deploys the pipeline first, so scheduled runs use the latest code; Silver and Gold rules are read from the metadata tables at run time. Removing the schedule deletes only that job, never the pipeline or tables.
+- **Cost:** each scheduled run uses serverless compute. On Free Edition it counts toward the daily usage limit; on a paid workspace it is billed like any pipeline run. The card says so next to the Save button.
+- New routes: `GET/PUT/DELETE /api/schedule` and `POST /api/schedule/pause` (guests can only read).
+
 ## Future scope
 
-- Scheduling and alerts on failed runs or quality drops (the Data Quality page shows the drops; alerts are not sent yet).
+- Alerts on failed runs or quality drops (scheduling and the Data Quality page are done; alerts are not sent yet).
 - Lazy-loaded pages for a smaller frontend bundle.
 - Full multi-user accounts with per-user permissions.
 
@@ -161,7 +168,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 218 backend tests (1 skipped without PyYAML) and 92 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 232 backend tests (1 skipped without PyYAML) and 99 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.

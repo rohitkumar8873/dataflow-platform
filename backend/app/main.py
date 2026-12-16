@@ -15,6 +15,7 @@ from app.routers import api_sources as api_sources_router
 from app.routers import github as github_router
 from app.routers import builder as builder_router
 from app.routers import lineage as lineage_router
+from app.routers import schedule as schedule_router
 
 settings = get_settings()
 setup_logging()
@@ -57,6 +58,7 @@ app.include_router(ai.router, dependencies=protected)
 app.include_router(monitoring.router, dependencies=protected)
 app.include_router(builder_router.router, dependencies=protected)
 app.include_router(lineage_router.router, dependencies=protected)
+app.include_router(schedule_router.router, dependencies=protected)
 
 logger.info(
     "%s v%s started (environment=%s, login=%s)",

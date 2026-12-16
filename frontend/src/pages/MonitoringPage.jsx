@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import RunDetail from '../components/monitoring/RunDetail'
 import StatusBadge from '../components/monitoring/StatusBadge'
+import ScheduleCard from '../components/schedule/ScheduleCard'
 import { getRun, getRuns } from '../services/monitoringService'
 import { FINISHED_STATES, formatDuration, formatRows, formatTime } from '../utils/monitoringFormat'
 
@@ -64,8 +65,8 @@ export default function MonitoringPage() {
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4">
         <p className="text-gray-600">
-          Run history and data quality for the pipeline that builds your Bronze, Silver and Gold tables. Read-only: this
-          page never starts or changes the pipeline.
+          Schedule, run history and data quality for the pipeline that builds your Bronze, Silver and Gold tables. Only
+          the schedule card changes anything: it creates or updates a Databricks job that starts the pipeline.
         </p>
         <button
           type="button"
@@ -76,6 +77,8 @@ export default function MonitoringPage() {
           {runs.loading ? 'Loading…' : 'Refresh'}
         </button>
       </div>
+
+      <ScheduleCard />
 
       {runs.error && <p className="whitespace-pre-wrap rounded bg-red-50 p-2 text-sm text-red-700">{runs.error}</p>}
       {runs.loading && !runs.data && (
