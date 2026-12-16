@@ -24,3 +24,17 @@ export function uploadFile(file, sourceName) {
     .post('/api/uploads', form, { headers: MULTIPART, timeout: SLOW_TIMEOUT_MS })
     .then((r) => r.data)
 }
+// Column stats and suggested Silver rules for a chosen file (nothing is stored)
+export function profileFile(file) {
+  const form = new FormData()
+  form.append('file', file)
+  return apiClient
+    .post('/api/uploads/profile', form, { headers: MULTIPART, timeout: SLOW_TIMEOUT_MS })
+    .then((r) => r.data)
+}
+
+// The same profile for the latest file already landed for a source (read back from the volume)
+export const profileSource = (sourceName) =>
+  apiClient
+    .get(`/api/uploads/sources/${encodeURIComponent(sourceName)}/profile`, { timeout: SLOW_TIMEOUT_MS })
+    .then((r) => r.data)

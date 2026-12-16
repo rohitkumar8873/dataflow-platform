@@ -1,7 +1,7 @@
 from fastapi import APIRouter, File, Form, Query, UploadFile
 
 from app.core.config import get_settings
-from app.services import ai_plan_service, file_service, upload_service
+from app.services import ai_plan_service, file_service, profile_service, upload_service
 
 router = APIRouter(prefix="/api/uploads", tags=["uploads"])
 
@@ -32,6 +32,19 @@ def preview_upload(file: UploadFile = File(...)):
         **preview,
     }
     
+@router.post("/profile")
+def profile_upload(file: UploadFile = File(...)):
+    """Column stats, histograms and suggested Silver rules for a chosen file. Nothing is stored."""
+    data = file.file.read(get_settings().upload_max_bytes + 1)
+    return profile_service.profile_bytes(data, file.filename or "")
+
+
+@router.get("/sources/{source_name}/profile")
+def profile_source(source_name: str):
+    """The same profile for the latest file already landed for a source (used by the Silver page)."""
+    return profile_service.profile_source(source_name)
+
+
 @router.post("", status_code=201)
 def upload_file(
     file: UploadFile = File(...),

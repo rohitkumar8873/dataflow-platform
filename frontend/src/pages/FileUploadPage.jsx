@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { CheckCircle2, FileUp, RefreshCw, Upload } from 'lucide-react'
 import Card from '../components/ui/Card'
 import PreviewTable from '../components/upload/PreviewTable'
+import DataProfile from '../components/upload/DataProfile'
 import { useAsyncData } from '../hooks/useAsyncData'
 import { validateIdentifier } from '../utils/identifiers'
 import * as uploads from '../services/uploadService'
@@ -70,6 +71,7 @@ function FileUploadPage() {
   const [error, setError] = useState(null)
   const [result, setResult] = useState(null)
   const [uploadCount, setUploadCount] = useState(0) // bumps to refresh "Recent uploads"
+  const [profile, setProfile] = useState({ loading: false, data: null, error: '' })
 
   const allowed = config.data?.allowed_extensions ?? []
   const maxMb = config.data?.max_mb ?? 0
@@ -80,6 +82,7 @@ function FileUploadPage() {
     setError(null)
     setResult(null)
     setPreview(null)
+    setProfile({ loading: false, data: null, error: '' })
 
     // Quick checks in the browser (the backend checks again)
     const ext = selected.name.includes('.') ? selected.name.split('.').pop().toLowerCase() : ''
@@ -102,6 +105,12 @@ function FileUploadPage() {
     try {
       setPreview(await uploads.previewFile(selected))
       setStatus('ready')
+      // The profile reads the whole file, so it comes after the quick preview and never blocks the upload
+      setProfile({ loading: true, data: null, error: '' })
+      uploads
+        .profileFile(selected)
+        .then((data) => setProfile({ loading: false, data, error: '' }))
+        .catch((err) => setProfile({ loading: false, data: null, error: err.message }))
     } catch (err) {
       setError(err.message)
       setStatus('idle')
@@ -176,6 +185,22 @@ function FileUploadPage() {
           }
         >
           <PreviewTable columns={preview.columns} rows={preview.rows} />
+        </Card>
+      )}
+
+      {preview && (
+        <Card
+          title="Data profile"
+          action={<span className="text-xs text-slate-500">whole file · nothing is stored</span>}
+        >
+          {profile.loading && <p className="text-sm text-slate-500">Profiling every column...</p>}
+          {profile.error && <p className="text-sm text-red-600">{profile.error}</p>}
+          {profile.data && (
+            <DataProfile
+              profile={profile.data}
+              footer="After uploading and registering this source on Bronze, open Silver and click 'Use file profile' to load these rules into the form."
+            />
+          )}
         </Card>
       )}
 

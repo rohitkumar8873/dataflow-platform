@@ -9,6 +9,7 @@ import { listBronzeSources } from '../services/bronzeService'
 import { getSilverOptions, getSilverSource, previewSilver, saveSilverConfig } from '../services/silverService'
 import { configFromForm, emptyDerived, emptyExpectation, formFromConfig } from '../utils/silverRules'
 import { suggestSilver } from '../services/aiSuggestService'
+import { profileSource } from '../services/uploadService'
 
 const field = 'w-full rounded border border-gray-300 px-3 py-2 text-sm'
 const card = 'space-y-4 rounded-lg border bg-white p-4'
@@ -91,6 +92,31 @@ export default function SilverPage() {
     }
   }
 
+  // File profile: rules worked out from the latest landed file (no AI). Fills the form; nothing is saved.
+  async function applyProfile() {
+    setBusy('profile')
+    setError('')
+    setNotice('')
+    try {
+      const profile = await profileSource(source)
+      const known = new Set(bronzeColumns.map((c) => c.name))
+      const config = profile.silver_config || {}
+      const columns = (config.columns || []).filter((c) => known.has(c.name))
+      setForm(formFromConfig(bronzeColumns, { ...config, columns }))
+      setSuggestedSql('')
+      setResult(null)
+      setNotice(
+        profile.reasons.length
+          ? `Rules from the file profile (${profile.rows} rows): ${profile.reasons.join(' · ')}. Review, Dry run, then Save. Nothing is saved yet.`
+          : 'The file profile found nothing to clean. Nothing is saved.',
+      )
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy('')
+    }
+  }
+
   // Dry run (nothing is written) or Save (the backend dry-runs again, then saves)
   const run = async (kind) => {
     setBusy(kind)
@@ -125,9 +151,14 @@ export default function SilverPage() {
           <label className="block text-sm font-medium" htmlFor="silver-source">
             Source
           </label>
+          <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={applyProfile} disabled={!source || !form || Boolean(busy)} className="rounded-md border border-sky-300 bg-sky-50 px-3 py-2 text-sm font-medium text-sky-700 hover:bg-sky-100 disabled:opacity-50">
+            {busy === 'profile' ? 'Profiling the file…' : '📊 Use file profile'}
+          </button>
           <button type="button" onClick={suggestWithAi} disabled={!source || !form || Boolean(busy)} className="rounded-md border border-violet-300 bg-violet-50 px-3 py-2 text-sm font-medium text-violet-700 hover:bg-violet-100 disabled:opacity-50">
             {busy === 'ai' ? 'Asking the AI…' : '✨ Suggest with AI'}
           </button>
+          </div>
         </div>
         <Dropdown id="silver-source" className={field} value={source} onChange={(e) => chooseSource(e.target.value)}>
           <Choice value="">Choose a Bronze source…</Choice>
