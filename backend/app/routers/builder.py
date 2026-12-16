@@ -29,12 +29,21 @@ def _new_source(source_name: str) -> str:
     return name
 
 
+JSON_LINES = ("jsonl", "ndjson")
+
+
 def _landing_file(file: UploadFile) -> tuple[bytes, str, str]:
-    """Read and check the upload, then convert it to a type Auto Loader can read (Excel -> CSV)."""
+    """Read and check the upload, then convert it to a type Auto Loader can read (Excel -> CSV).
+
+    A .jsonl or .ndjson file is JSON Lines: it is checked and stored as JSON (one array in a .json file).
+    """
     raw = file.file.read(get_settings().upload_max_bytes + 1)
-    ext = file_service.validate_upload(file.filename, len(raw))
+    filename = file.filename or ""
+    if file_service.get_extension(filename) in JSON_LINES:
+        filename = filename.rsplit(".", 1)[0] + ".json"
+    ext = file_service.validate_upload(filename, len(raw))
     try:
-        return ai_plan_service.to_landing_file(raw, file.filename, ext)
+        return ai_plan_service.to_landing_file(raw, filename, ext)
     except Exception as exc:  # any parse error means the file can't be used
         raise ValueError(f"Could not read the file as {ext.upper()}: {exc}") from exc
 

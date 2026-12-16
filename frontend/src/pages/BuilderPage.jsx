@@ -13,7 +13,7 @@ import { validateIdentifier } from '../utils/identifiers'
 import { bronzeColumnsFor, planProblem } from '../utils/planEdits'
 import { BUILD_STEPS, runBuild } from '../utils/pipelineBuild'
 
-const ACCEPT = '.csv,.xlsx,.json,.parquet'
+const ACCEPT = '.csv,.xlsx,.json,.jsonl,.ndjson,.parquet'
 const EXAMPLES = ['revenue by city', 'orders per month', 'average price by category']
 const primary =
   'inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50'
@@ -167,7 +167,7 @@ export default function BuilderPage() {
             className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 p-8 text-center hover:border-indigo-400 hover:bg-indigo-50/40">
             <FileUp className="h-7 w-7 text-indigo-500" />
             <p className="text-sm font-medium text-slate-700">{file ? file.name : 'Drag a file here, or click to browse'}</p>
-            <p className="text-xs text-slate-500">CSV, Excel (.xlsx), JSON or Parquet</p>
+            <p className="text-xs text-slate-500">CSV, Excel (.xlsx), JSON, JSON Lines (.jsonl) or Parquet</p>
           </div>
 
           <div className="mt-4 grid gap-4 md:grid-cols-2">

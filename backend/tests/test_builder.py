@@ -1,5 +1,6 @@
 """AI Pipeline Builder routes: plan stores nothing, land converts Excel, names already in use are refused."""
 import io
+import json
 
 import pandas as pd
 from fastapi.testclient import TestClient
@@ -66,6 +67,24 @@ def test_land_stores_excel_as_csv_and_registers(monkeypatch):
     assert stored["filename"] == "sales.csv" and stored["name"] == "sales"
     assert stored["raw"].decode().splitlines()[0] == "City,Qty"
     assert response.json()["source"] == {"source_name": "sales", "file_format": "csv"}
+
+
+def test_land_stores_json_lines_file_as_json_array(monkeypatch):
+    stored = {}
+
+    def fake_save(raw, filename, name):
+        stored.update(raw=raw, filename=filename)
+        return {"stored_path": f"/x/{filename}"}
+    monkeypatch.setattr(builder, "source_in_use", lambda name: False)
+    monkeypatch.setattr(upload_service, "save_upload", fake_save)
+    monkeypatch.setattr(bronze_service, "register_source", lambda name: {"source_name": name, "file_format": "json"})
+
+    lines = b'{"City": "Pune", "Qty": 2}\n{"City": "Delhi", "Qty": 5}\n'
+    response = client.post("/api/builder/land", data={"source_name": "orders"},
+                           files={"file": ("orders.jsonl", lines, "application/x-ndjson")})
+    assert response.status_code == 201, response.text
+    assert stored["filename"] == "orders.json"
+    assert json.loads(stored["raw"]) == [{"City": "Pune", "Qty": 2}, {"City": "Delhi", "Qty": 5}]
 
 
 def test_unreadable_excel_is_a_clear_400(monkeypatch):
