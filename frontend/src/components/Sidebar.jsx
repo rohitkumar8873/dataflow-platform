@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import { Workflow } from 'lucide-react'
 import { navigationItems } from '../config/navigation'
+import ConnectLink from './ui/ConnectLink'
 
 function Sidebar() {
   return (
@@ -30,7 +31,10 @@ function Sidebar() {
         ))}
       </nav>
 
-      <div className="p-4 text-xs text-slate-500 border-t border-slate-800">v0.1.0 · {import.meta.env.PROD ? 'Live' : 'Local'}</div>
+      <div className="space-y-2 p-4 text-xs text-slate-500 border-t border-slate-800">
+        <ConnectLink className="flex items-center gap-1.5 text-indigo-300 hover:text-white" />
+        <div>v0.1.0 · {import.meta.env.PROD ? 'Live' : 'Local'}</div>
+      </div>
     </aside>
   )
 }

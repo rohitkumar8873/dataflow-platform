@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import LoginPage from '../../pages/LoginPage'
 import ConnectWorkspace from './ConnectWorkspace'
+import ConnectLink from '../ui/ConnectLink'
 import { getSetupStatus } from '../../services/setupService'
 import { getAuthStatus, loginAsGuest } from '../../services/authService'
 import { getRole, getToken, getWorkspace, logout, LOGOUT_EVENT, saveToken, shortHost } from '../../services/authToken'
@@ -114,10 +115,17 @@ function AuthGate({ children }) {
     return (
       <>
         <LoginPage onSuccess={() => setState('open')} />
-        <button type="button" onClick={() => window.location.assign('/guide')}
-          className="fixed right-4 top-4 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-indigo-700 shadow-sm hover:bg-indigo-50">
-          How to use DataFlow
-        </button>
+        <div className="fixed right-4 top-4 flex items-center gap-2">
+          <ConnectLink className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-indigo-700 shadow-sm hover:bg-indigo-50" />
+          <button type="button" onClick={() => window.location.assign('/guide')}
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-indigo-700 shadow-sm hover:bg-indigo-50">
+            How to use DataFlow
+          </button>
+          <button type="button" onClick={() => window.location.assign('/about-dataflow')}
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-indigo-700 shadow-sm hover:bg-indigo-50">
+            About DataFlow
+          </button>
+        </div>
         {(guestAllowed || connectAllowed) && (
           <div className="fixed bottom-8 left-1/2 flex w-max max-w-[90vw] -translate-x-1/2 flex-col items-center gap-2 text-center">
             <div className="flex flex-wrap justify-center gap-2">

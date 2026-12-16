@@ -156,3 +156,7 @@ sample_data/  small synthetic CSV files
 .github/workflows/cd.yml
 bundle/   (generated Databricks Asset Bundle)
 ```
+
+## Contact
+
+Built by Rohit Kumar. Questions, ideas or feedback? Feel free to connect: https://rohit-data-engineer-portfolio-vlvd.vercel.app/contact

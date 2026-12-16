@@ -2,6 +2,7 @@ import { createElement as h, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, BookOpen, X } from 'lucide-react'
 import { guideSections } from '../config/guideSteps'
+import ConnectLink from '../components/ui/ConnectLink'
 
 // Public "How to use DataFlow" page at /guide. App.jsx shows it before the login screen,
 // so anyone can read it. Text lives in config/guideSteps.js, screenshots in public/guide/.
@@ -121,8 +122,11 @@ function GuidePage() {
         ))}
       </main>
 
-      <footer className="mx-auto max-w-6xl px-4 py-8 text-sm text-slate-500 sm:px-6">
-        Click any screenshot to enlarge it. Press Escape or click again to close.
+      <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-8 text-sm text-slate-500 sm:px-6">
+        <span>Click any screenshot to enlarge it. Press Escape or click again to close.</span>
+        <span className="flex items-center gap-2">
+          Questions or ideas? <ConnectLink />
+        </span>
       </footer>
 
       {zoom && (

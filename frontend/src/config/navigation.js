@@ -11,6 +11,7 @@ import {
   Settings,
   BookOpen,
   Sparkles,
+  Info,
 } from 'lucide-react'
 
 // Single source of truth for every module in the app.
@@ -40,4 +41,6 @@ export const navigationItems = [
     description: 'Databricks connection, catalogs, schemas and app preferences.' },
   { path: '/guide', label: 'How to use', icon: BookOpen, phase: 13,
     description: 'Step-by-step guide with screenshots for every page.' },
+  { path: '/about', label: 'About DataFlow', icon: Info, phase: 15,
+    description: 'What the app does, how to set it up, scope, future scope and prerequisites.' },
 ]

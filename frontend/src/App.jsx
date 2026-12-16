@@ -16,6 +16,8 @@ import MonitoringPage from './pages/MonitoringPage'
 import AuthGate from './components/auth/AuthGate'
 import GuidePage from './pages/GuidePage'
 import BuilderPage from './pages/BuilderPage'
+import AboutPage from './pages/AboutPage'
+import PublicAboutPage from './pages/PublicAboutPage'
 
 // Modules that have a real page. Anything not listed shows the placeholder.
 const pageComponents = {
@@ -30,12 +32,14 @@ const pageComponents = {
   '/assistant': AssistantPage,
   '/monitoring': MonitoringPage,
   '/builder': BuilderPage,
+  '/about': AboutPage,
 }
 
 function App() {
   // The guide is public: it shows without the login screen and without calling the backend
   const { pathname } = useLocation()
   if (pathname === '/guide') return <GuidePage />
+  if (pathname === '/about-dataflow') return <PublicAboutPage />
 
   return (
     // AuthGate shows the login screen first when the backend has a password set
