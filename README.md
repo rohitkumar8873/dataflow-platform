@@ -155,6 +155,15 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **Who can share:** the admin, or anyone when login is off. Guests can't (read-only), and connected workspaces can't, because the backend does not keep their credentials. Set `ALLOW_SHARING=false` to switch every link off.
 - New routes: `GET/POST /api/dashboards/{name}/shares`, `DELETE /api/dashboards/{name}/shares/{share_id}`, and the public `GET /api/public/dashboards/{catalog}/{token}`.
 
+## Phase 24: any API to a table, with AI and a Databricks notebook (done 2026-12-16)
+
+- **Finds the records in any JSON:** `api_shape.py` handles a list of records anywhere in the response (`data.items`, `features`) and column-style data, where each field is its own list (Open-Meteo `hourly`: item i of every list is row i). Single values outside the records, such as `latitude`, can be added to every row.
+- **AI proposes, code checks:** "Find records with AI" sends the model only the response's structure (keys, types, list sizes and a few short values; never the key or the whole response). The model answers with a plan (layout, path, extra values). The plan is checked against the real response before use, an invalid answer is retried once, and if the AI fails DataFlow's own rules pick the largest record list. No AI-written code runs.
+- **`api_to_table` notebook:** "Run in Databricks" writes the notebook to `<workspace dir>/notebooks/api_to_table` (generated from `api_shape.py`, so it turns JSON into rows the same way as the backend) and runs it once on serverless. It fetches the API from Databricks, lands the rows as a CSV in the landing volume, logs it like an upload, registers the source for Bronze and, if "Build tables now" is ticked, starts the pipeline. The page follows the run and links to it. The notebook can also be run by hand from its widgets.
+- **Why run it in Databricks:** free APIs often answer HTTP 429 to the backend because Render's free servers share their outgoing address. Databricks calls from its own. Free Edition limits notebooks to some outside sites; a blocked site gets a clear message, and "Fetch on server" stays available.
+- **The key stays in the secret scope:** a key typed on the page is saved there first. The notebook reads it with `dbutils.secrets.get`, so it is never in the run's parameters, the notebook or our tables.
+- New routes: `POST /api/api-sources/detect`, `POST /api/api-sources/notebook-runs` and `GET /api/api-sources/notebook-runs/{run_id}` (only answers for runs DataFlow started in this catalog). `POST /api/api-sources/fetch` now finds the records itself when the path is empty.
+
 ## Future scope
 
 - Alerts in Slack or Teams, and emails for quality drops and manual runs.
@@ -183,7 +192,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 249 backend tests (1 skipped without PyYAML) and 112 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 275 backend tests (1 skipped without PyYAML) and 115 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.

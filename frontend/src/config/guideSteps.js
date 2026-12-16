@@ -155,51 +155,60 @@ export const guideSections = [
     "id": "api",
     "nav": "API source",
     "step": "Step 2b",
-    "title": "Or pull data from an API",
+    "title": "Or pull data from any API, with AI",
     "blocks": [
       {
         "type": "text",
-        "text": "On Data Sources, DataFlow can call a web API for you. It turns the JSON into a CSV and lands it just like an upload."
+        "text": "On Data Sources, paste any JSON API. The AI looks at the response's structure (keys, types and a few values, never your key) and works out where the records are, even column-style data such as Open-Meteo, where times and temperatures sit in separate lists. Plain code then turns them into rows. The AI only proposes a plan, and DataFlow checks it before using it."
       },
       {
         "type": "shot",
         "img": "sources.jpg",
-        "alt": "Data Sources page with API form",
+        "alt": "Data Sources page: the AI found the records of a weather API, and a Databricks notebook run landed them",
         "items": [
           [
-            "Source name",
-            "Lowercase letters, numbers and _. This becomes the Bronze table name."
-          ],
-          [
-            "API URL",
-            "Must start with https. Local and private addresses and redirects are blocked for safety."
+            "Source name and API URL",
+            "The source name becomes the Bronze table name (lowercase letters, numbers and _). The URL must start with https. Local and private addresses and redirects are blocked."
           ],
           [
             "Records path",
-            "Where the list of records sits in the JSON, for example data.items. Leave it empty if the whole response is the list."
-          ],
-          [
-            "Auth header",
-            "Authorization sends Bearer followed by your key. Any other header name, such as X-API-Key, sends the key as it is."
+            "Leave it empty and the AI finds the records. Type a path, such as data.items, to choose yourself."
           ],
           [
             "API key (optional)",
-            "Saved in a Databricks secret scope, never in the browser or the tables. Leave it empty for public APIs, or to reuse the key you saved before. \"Forget saved key\" deletes it."
+            "Saved in a Databricks secret scope, never in the browser, the notebook or the tables. Auth header: Authorization sends Bearer plus the key; any other header, such as X-API-Key, sends the key as it is."
           ],
           [
-            "Fetch now",
-            "The server calls the API, flattens nested fields into columns and lands the CSV."
+            "Find records with AI",
+            "Fetches once and shows what it found, with a preview of the first rows. Nothing is saved yet."
           ],
           [
-            "Data sources",
-            "Every source with its file count, size and last upload time."
+            "The AI's plan",
+            "Where the records are, the layout (a list of records, or column-style lists) and any single values added to every row, such as latitude. If the AI can't answer, DataFlow's own rules find the records."
+          ],
+          [
+            "Run in Databricks",
+            "Runs the api_to_table notebook in your workspace. It fetches the API from Databricks, lands the rows as a CSV and registers the source for Bronze. With Build tables now ticked it also runs the pipeline, so the Bronze, Silver and Gold tables are built."
+          ],
+          [
+            "Result",
+            "How many rows landed, the Bronze table name and a link to the notebook run."
+          ],
+          [
+            "Fetch on server",
+            "Calls the API from DataFlow's own server instead. Quicker, but free APIs sometimes answer HTTP 429 there because the server's address is shared. Then use Run in Databricks."
           ]
         ]
       },
       {
         "type": "tip",
         "label": "Try it:",
-        "text": "source name users_api and URL https://jsonplaceholder.typicode.com/users land 10 rows, with no key needed."
+        "text": "source name weather_delhi and URL https://api.open-meteo.com/v1/forecast?latitude=28.61&longitude=77.21&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m&forecast_days=2 give 48 hourly rows. Other free APIs with no key: https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson and https://dummyjson.com/products?limit=100"
+      },
+      {
+        "type": "tip",
+        "label": "The notebook:",
+        "text": "open notebooks/api_to_table in your Databricks workspace to run it by hand: fill in the widgets at the top and click Run all. DataFlow rewrites it each time you click Run in Databricks, so keep your own changes in a copy."
       }
     ]
   },
@@ -1102,4 +1111,4 @@ export const guideSections = [
       }
     ]
   }
-]
+];

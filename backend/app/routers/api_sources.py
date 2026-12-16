@@ -1,7 +1,9 @@
+from typing import Literal
+
 from fastapi import APIRouter
 from pydantic import BaseModel, Field, SecretStr
 
-from app.services import api_source_service
+from app.services import api_notebook_service, api_source_service
 
 router = APIRouter(prefix="/api/api-sources", tags=["api-sources"])
 
@@ -13,6 +15,33 @@ class FetchRequest(BaseModel):
     auth_header: str = Field("Authorization", max_length=100)
     api_key: SecretStr | None = None  # SecretStr: hidden in errors and logs
     remember_key: bool = True
+    layout: Literal["auto", "rows", "columns"] = "auto"
+    keep: list[str] = Field(default_factory=list, max_length=20)
+
+
+class DetectRequest(BaseModel):
+    source_name: str = Field(..., min_length=1, max_length=60)
+    url: str = Field(..., min_length=8, max_length=2000)
+    auth_header: str = Field("Authorization", max_length=100)
+    api_key: SecretStr | None = None
+    remember_key: bool = True
+    use_ai: bool = True
+
+
+class NotebookRunRequest(BaseModel):
+    source_name: str = Field(..., min_length=1, max_length=60)
+    url: str = Field(..., min_length=8, max_length=2000)
+    records_path: str = Field("", max_length=200)
+    layout: Literal["auto", "rows", "columns"] = "auto"
+    keep: list[str] = Field(default_factory=list, max_length=20)
+    auth_header: str = Field("Authorization", max_length=100)
+    use_ai: bool = True
+    run_pipeline: bool = True
+    api_key: SecretStr | None = None
+
+
+def _key(secret: SecretStr | None) -> str | None:
+    return (secret.get_secret_value().strip() if secret else "") or None
 
 
 def _checked(source_name: str) -> str:
@@ -23,10 +52,28 @@ def _checked(source_name: str) -> str:
 
 @router.post("/fetch", status_code=201)
 def fetch(body: FetchRequest):
-    key = body.api_key.get_secret_value().strip() if body.api_key else None
     return api_source_service.fetch_to_landing(
-        body.source_name.strip(), body.url, body.records_path.strip(), body.auth_header, key or None, body.remember_key
+        body.source_name.strip(), body.url, body.records_path.strip(), body.auth_header, _key(body.api_key),
+        body.remember_key, body.layout, body.keep,
     )
+
+
+@router.post("/detect")
+def detect(body: DetectRequest):
+    """Fetch once and show where the records are (AI + rules) with a preview. Lands nothing."""
+    return api_source_service.detect(body.source_name.strip(), body.url, body.auth_header, _key(body.api_key),
+                                     body.remember_key, body.use_ai)
+
+
+@router.post("/notebook-runs", status_code=201)
+def start_notebook_run(body: NotebookRunRequest):
+    """Run the fetch inside Databricks, in the DataFlow API notebook. The key stays in the secret scope."""
+    return api_notebook_service.start_run(**{**body.model_dump(exclude={"api_key"}), "api_key": _key(body.api_key)})
+
+
+@router.get("/notebook-runs/{run_id}")
+def notebook_run_status(run_id: int):
+    return api_notebook_service.run_status(run_id)
 
 
 @router.get("/{source_name}/key")

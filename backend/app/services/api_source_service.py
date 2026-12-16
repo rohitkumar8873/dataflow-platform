@@ -4,8 +4,6 @@ The API key lives in a Databricks secret scope. It is never stored in our tables
 browser or logged.
 """
 import base64
-import csv
-import io
 import ipaddress
 import json
 import re
@@ -16,7 +14,7 @@ import requests
 from databricks.sdk.errors import NotFound, ResourceAlreadyExists
 
 from app.core.config import get_settings
-from app.services import databricks_service, upload_service
+from app.services import api_shape, databricks_service, upload_service
 
 SCOPE = "dataflow"
 SOURCE_RE = re.compile(r"^[a-z][a-z0-9_]{0,59}$")
@@ -120,29 +118,12 @@ def pick_records(node, path: str | None) -> list[dict]:
     return node
 
 
-def flatten(record: dict, prefix: str = "") -> dict:
-    out = {}
-    for key, value in record.items():
-        if isinstance(value, dict) and value:
-            out.update(flatten(value, f"{prefix}{key}_"))
-            continue
-        name = re.sub(r"[^0-9a-z_]", "_", f"{prefix}{key}".lower()).strip("_") or "col"
-        out[name] = json.dumps(value) if isinstance(value, (list, dict)) else value
-    return out
-
-
-def to_csv(rows: list[dict]) -> bytes:
-    columns = list(dict.fromkeys(name for row in rows for name in row))
-    buffer = io.StringIO()
-    writer = csv.DictWriter(buffer, fieldnames=columns, restval="")
-    writer.writeheader()
-    writer.writerows(rows)
-    return buffer.getvalue().encode()
+flatten = api_shape.flatten
+to_csv = api_shape.to_csv
 
 
 # ---------- the whole flow ----------
-def fetch_to_landing(source_name: str, url: str, records_path: str = "", auth_header: str = "Authorization",
-                     api_key: str | None = None, remember_key: bool = True) -> dict:
+def _payload(source_name: str, url: str, auth_header: str, api_key: str | None, remember_key: bool):
     if not SOURCE_RE.match(source_name):
         raise ValueError("Source name: lowercase letters, numbers and _ only, starting with a letter.")
     check_url(url)
@@ -150,8 +131,53 @@ def fetch_to_landing(source_name: str, url: str, records_path: str = "", auth_he
         save_key(source_name, api_key)
     key = api_key or load_key(source_name)
     payload = fetch_json(url, {"Accept": "application/json", **auth_headers(auth_header, key)})
-    rows = [flatten(row) for row in pick_records(payload, records_path)]
+    return payload, bool(key and not api_key)
+
+
+def fetch_to_landing(source_name: str, url: str, records_path: str = "", auth_header: str = "Authorization",
+                     api_key: str | None = None, remember_key: bool = True, layout: str = "auto",
+                     keep: list[str] | None = None) -> dict:
+    payload, used_saved = _payload(source_name, url, auth_header, api_key, remember_key)
+    plan = api_shape.make_plan(payload, records_path, layout, keep)
+    rows = api_shape.apply_plan(payload, plan)
     if not rows:
         raise ValueError("The API returned no records.")
     record = upload_service.save_upload(to_csv(rows), f"{source_name}_api.csv", source_name)
-    return {**record, "rows": len(rows), "used_saved_key": bool(key and not api_key)}
+    return {**record, "rows": len(rows), "used_saved_key": used_saved, "plan": plan}
+
+
+# ---------- AI: look at the JSON's structure and propose a plan (it never sees the key or runs code) ----------
+PREVIEW_ROWS = 5
+
+
+def ai_plan(payload) -> dict:
+    from app.services import ai_config_service  # late import: the AI module pulls in the warehouse helpers
+
+    question = f"Structure of the API response:\n{api_shape.skeleton(payload)}"
+    reply = ai_config_service._chat(api_shape.AI_SYSTEM, question)
+    for attempt in range(2):
+        try:
+            return api_shape.check_plan(payload, ai_config_service.extract_json(reply))
+        except ValueError as error:
+            if attempt == 1:
+                raise
+            reply = ai_config_service._chat(
+                api_shape.AI_SYSTEM, f"{question}\n\nYour previous answer was invalid: {error}. Answer again with JSON only.")
+    raise AssertionError("unreachable")
+
+
+def detect(source_name: str, url: str, auth_header: str = "Authorization", api_key: str | None = None,
+           remember_key: bool = True, use_ai: bool = True) -> dict:
+    """Fetch once, work out where the records are (rules, then AI if asked) and show a preview. Lands nothing."""
+    payload, used_saved = _payload(source_name, url, auth_header, api_key, remember_key)
+    plan, note = api_shape.make_plan(payload), ""
+    if use_ai:
+        try:
+            plan = ai_plan(payload)
+        except Exception as error:  # the AI is a helper: if it fails the rule-based plan still works
+            note = f"The AI could not suggest a plan ({type(error).__name__}), so DataFlow used its own rules."
+    rows = api_shape.apply_plan(payload, plan)
+    columns = list(dict.fromkeys(name for row in rows for name in row))
+    return {"plan": plan, "ai_used": use_ai and not note, "note": note, "rows": len(rows), "columns": columns,
+            "preview": [{c: row.get(c) for c in columns} for row in rows[:PREVIEW_ROWS]],
+            "used_saved_key": used_saved}

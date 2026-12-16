@@ -5,7 +5,7 @@ export const ABOUT_INTRO =
   'metadata, so adding a new dataset needs configuration, not new code.'
 
 export const HOW_IT_WORKS = [
-  { title: 'Land', text: 'Upload a CSV, Excel, JSON or Parquet file (or fetch an HTTPS API). It is stored in a Unity Catalog volume, by source and date.' },
+  { title: 'Land', text: 'Upload a CSV, Excel, JSON or Parquet file (or fetch any JSON API: the AI finds the records). It is stored in a Unity Catalog volume, by source and date.' },
   { title: 'Bronze', text: 'One Lakeflow pipeline reads new files with Auto Loader, adds audit columns and cleans column names. Raw and append-only.' },
   { title: 'Silver', text: 'Rules from the Silver page clean the rows: trim, cast, rename, dates, value maps, the latest row per key and quality checks.' },
   { title: 'Gold', text: 'Group-by columns and measures (sum, avg, count, min, max) build business-ready tables, with an optional join and filter.' },
@@ -32,7 +32,7 @@ export const IMPLEMENT_STEPS = [
 export const IN_SCOPE = [
   'File upload (CSV, Excel, JSON, Parquet) with a preview, into a Unity Catalog volume',
   'Data profiling on upload: column types, nulls, top values and suggested Silver rules',
-  'HTTPS API sources, with keys kept in Databricks secrets',
+  'Any JSON API to a table: the AI finds the records, a Databricks notebook lands them and builds the tables; keys kept in Databricks secrets',
   'Bronze ingestion with Auto Loader and audit columns',
   'Silver rules, deduplication and data quality checks (warn, drop, quarantine)',
   'Gold aggregations with a dry run before saving',

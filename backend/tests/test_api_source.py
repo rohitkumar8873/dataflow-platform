@@ -107,3 +107,23 @@ def test_second_fetch_uses_the_saved_key_with_a_custom_header(flow):
 def test_bad_source_name(flow):
     with pytest.raises(ValueError, match="Source name"):
         api.fetch_to_landing("Bad Name", "https://api.example.com/v1")
+
+
+def test_fetch_finds_records_without_a_path(flow):
+    out = api.fetch_to_landing("weather", "https://api.example.com/v1")
+    assert out["rows"] == 2 and out["plan"]["path"] == "result.items"
+
+
+def test_detect_uses_the_ai_plan_and_falls_back(flow, monkeypatch):
+    from app.services import ai_config_service
+
+    monkeypatch.setattr(ai_config_service, "_chat", lambda system, user: '{"layout": "rows", "path": "result.items"}')
+    out = api.detect("weather", "https://api.example.com/v1")
+    assert out["ai_used"] and out["rows"] == 2 and out["preview"][0]["geo_city"] == "Pune"
+
+    def broken(system, user):
+        raise RuntimeError("endpoint down")
+
+    monkeypatch.setattr(ai_config_service, "_chat", broken)
+    out = api.detect("weather", "https://api.example.com/v1")
+    assert not out["ai_used"] and "rules" in out["note"] and out["plan"]["path"] == "result.items"
