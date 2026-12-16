@@ -33,7 +33,7 @@ Databricks Free Edition (Unity Catalog: `dataflow`)
   landing.raw_files (Volume) ──Auto Loader──> bronze.* ──rules──> silver.* (+ *_quarantine)
                                                          └──aggregations──> gold.*
   metadata.* (config tables: uploads, bronze_sources, silver_configs, gold_configs, dashboards)
-  Lakeflow pipeline `dataflow_bronze` builds Bronze, Silver and Gold from the metadata tables
+  Lakeflow pipeline `dataflow_medallion` builds Bronze, Silver and Gold from the metadata tables
   SQL warehouse (2X-Small serverless) for queries; Model Serving (Llama 4 Maverick) for AI
 
 GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest · build)
@@ -105,6 +105,13 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **Safe by design:** the plan stores nothing; the AI's answer passes the same pydantic models as the forms; unknown columns and custom SQL from the AI are dropped; the source name must be new and the Gold name always starts with it, so nothing existing is overwritten. Guests can't use it.
 - New routes: `POST /api/builder/plan` and `POST /api/builder/land`. Everything else reuses the existing routes.
 
+## Phase 15: one file per layer (done 2026-12-16)
+
+- **Three layer files, one pipeline:** `backend/pipelines/bronze_pipeline.py`, `silver_pipeline.py` and `gold_pipeline.py`. Each file only builds its own layer and reads its own metadata table. Databricks reads all three as one pipeline and works out the order (Bronze, then Silver, then Gold).
+- **Pipeline folder in the workspace:** every deploy uploads the three files, a `README.md` (how it works, architecture, implementation) and `dashboards/<name>.sql` with the query behind every saved chart. The pipeline's root folder points there, so the Databricks pipeline editor shows all of it.
+- **Bundle:** `src/` has the three layer files and `src/dashboards/*.sql`; the bundle's `README.md` explains the pipeline and how to deploy it.
+- **Also new:** the File Upload page stores Excel as CSV and JSON Lines as a JSON array, so Bronze can ingest them; the AI Pipeline Builder accepts `.jsonl` and `.ndjson`; a public About page (setup steps for the admin only).
+
 ## Future scope
 
 - Scheduling and alerts on failed runs or quality drops.
@@ -133,7 +140,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 190 backend tests (1 skipped without PyYAML) and 65 frontend tests. CI also fails if `bundle/src/bronze_pipeline.py` drifts from `backend/pipelines/bronze_pipeline.py`.
+Current suite: 202 backend tests (1 skipped without PyYAML) and 71 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.
@@ -149,6 +156,7 @@ Current suite: 190 backend tests (1 skipped without PyYAML) and 65 frontend test
 ## Project structure
 ```
 backend/   FastAPI app (app/core, app/routers, app/services), tests/
+backend/pipelines/  bronze_pipeline.py, silver_pipeline.py, gold_pipeline.py (one Lakeflow pipeline)
 frontend/  React app (src/pages, src/components, src/services, src/utils)
 scripts/   check.sh and exploration scripts
 sample_data/  small synthetic CSV files

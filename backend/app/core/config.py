@@ -40,7 +40,10 @@ class Settings(BaseSettings):
     databricks_uploads_table: str = "file_uploads"
     databricks_bronze_config_table: str = "bronze_sources"
     databricks_workspace_dir: str = "/Shared/dataflow"
-    databricks_bronze_pipeline_name: str = "dataflow_bronze"
+    # One pipeline builds Bronze, Silver and Gold. Older versions named it "dataflow_bronze";
+    # a pipeline with the old name is renamed on the next deploy (it keeps its tables).
+    databricks_bronze_pipeline_name: str = "dataflow_medallion"
+    databricks_legacy_pipeline_name: str = "dataflow_bronze"
     databricks_silver_config_table: str = "silver_configs"
     databricks_gold_config_table: str = "gold_configs"
     databricks_dashboard_config_table: str = "dashboards"
@@ -135,6 +138,7 @@ def _with_catalog(catalog: str) -> Settings:
     return base.model_copy(update={
         "databricks_catalog": catalog,
         "databricks_bronze_pipeline_name": f"{base.databricks_bronze_pipeline_name}_{catalog}",
+        "databricks_legacy_pipeline_name": f"{base.databricks_legacy_pipeline_name}_{catalog}",
     })
 
 

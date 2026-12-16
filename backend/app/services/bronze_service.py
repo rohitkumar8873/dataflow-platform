@@ -49,6 +49,11 @@ def register_source(source_name: str, reader_options: dict[str, str] | None = No
         raise ValueError(f"No uploaded files found for source '{name}'. Upload a file first.")
 
     file_format = latest["file_type"]
+    if file_format == "xlsx":
+        raise ValueError(
+            f"'{name}' was uploaded as Excel before uploads were converted. Upload the file again on File Upload "
+            "under a new source name: Excel is now stored as CSV, which Bronze can ingest."
+        )
     if file_format not in DEFAULT_READER_OPTIONS:
         supported = ", ".join(DEFAULT_READER_OPTIONS)
         raise ValueError(f"'.{file_format}' files can't be ingested to Bronze yet. Supported: {supported}.")

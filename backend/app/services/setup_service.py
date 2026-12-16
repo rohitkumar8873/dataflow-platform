@@ -181,7 +181,7 @@ def setup_status() -> dict:
             missing_tables.append(f"{schema}.{table}")
     items.append({"step": "tables", "missing": missing_tables})
 
-    has_pipeline = bool(pipeline_service.find_pipeline_id(s.databricks_bronze_pipeline_name))
+    has_pipeline = bool(pipeline_service.existing_pipeline_id())
     items.append({"step": "pipeline", "missing": [] if has_pipeline else [s.databricks_bronze_pipeline_name]})
 
     for item in items:

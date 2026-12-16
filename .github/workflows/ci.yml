@@ -28,7 +28,7 @@ jobs:
       - name: Unit tests
         run: pytest -q
       - name: Bundle code matches the app's pipeline
-        run: cmp ../bundle/src/bronze_pipeline.py pipelines/bronze_pipeline.py
+        run: for f in bronze silver gold; do cmp ../bundle/src/${f}_pipeline.py pipelines/${f}_pipeline.py; done
 
   frontend:
     runs-on: ubuntu-latest

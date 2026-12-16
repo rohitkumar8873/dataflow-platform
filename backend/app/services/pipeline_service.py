@@ -1,19 +1,18 @@
 import io
 import posixpath
-from pathlib import Path
 from itertools import islice
-from app.services import bronze_service
 
+from databricks.sdk.errors import NotFound
 from databricks.sdk.service import pipelines
 from databricks.sdk.service.workspace import ImportFormat
 
 from app.core.config import get_settings
+from app.services import bronze_service, pipeline_files
 from app.services.databricks_service import get_workspace_client
 
-PIPELINE_DIR = Path(__file__).resolve().parents[2] / "pipelines"  # backend/pipelines
 
-
-def bronze_pipeline_spec(source_path: str) -> dict:
+def bronze_pipeline_spec(folder: str) -> dict:
+    """The one pipeline that builds every layer. `folder` holds bronze_, silver_ and gold_pipeline.py."""
     s = get_settings()
     config_table = f"{s.databricks_catalog}.{s.databricks_metadata_schema}.{s.databricks_bronze_config_table}"
     silver_config_table = f"{s.databricks_catalog}.{s.databricks_metadata_schema}.{s.databricks_silver_config_table}"
@@ -26,8 +25,12 @@ def bronze_pipeline_spec(source_path: str) -> dict:
         "serverless": True,  # Free Edition: serverless only
         "continuous": False,  # triggered runs, so compute stops when a run ends
         "channel": "CURRENT",
-        "libraries": [pipelines.PipelineLibrary(file=pipelines.FileLibrary(path=source_path))],
-               "configuration": {
+        "root_path": folder,  # the pipeline editor shows this folder: the layer files, README.md, dashboards/
+        "libraries": [
+            pipelines.PipelineLibrary(file=pipelines.FileLibrary(path=f"{folder}/{name}"))
+            for name in pipeline_files.LAYER_FILES
+        ],
+        "configuration": {
             "dataflow.bronze_config_table": config_table,
             "dataflow.silver_config_table": silver_config_table,
             "dataflow.gold_config_table": gold_config_table,
@@ -43,28 +46,49 @@ def find_pipeline_id(name: str) -> str | None:
     return None
 
 
+def _upload(client, path: str, text: str) -> None:
+    client.workspace.mkdirs(posixpath.dirname(path))
+    client.workspace.upload(path, io.BytesIO(text.encode()), format=ImportFormat.AUTO, overwrite=True)
+
+
+def upload_pipeline_folder(client, folder: str) -> list[str]:
+    """Upload the three layer files, README.md and one .sql file per dashboard. Returns the uploaded paths."""
+    files = {**pipeline_files.layer_sources(), "README.md": pipeline_files.readme()}
+    try:
+        client.workspace.delete(f"{folder}/dashboards", recursive=True)  # drop files of deleted dashboards
+    except NotFound:
+        pass
+    files.update(pipeline_files.dashboard_files())
+    for name, text in files.items():
+        _upload(client, f"{folder}/{name}", text)
+    return sorted(files)
+
+
+def existing_pipeline_id() -> str | None:
+    """The pipeline of this catalog, under its current name or its old name ("dataflow_bronze...")."""
+    s = get_settings()
+    return find_pipeline_id(s.databricks_bronze_pipeline_name) or find_pipeline_id(s.databricks_legacy_pipeline_name)
+
+
 def deploy_bronze_pipeline() -> dict:
-    """Upload the pipeline code and create the pipeline, or update it if it exists."""
+    """Upload the pipeline folder and create the pipeline, or update it if it exists."""
     s = get_settings()
     client = get_workspace_client()
 
-    local_file = PIPELINE_DIR / "bronze_pipeline.py"
-    remote_path = f"{s.databricks_workspace_dir}/pipelines/bronze_pipeline.py"
-    client.workspace.mkdirs(posixpath.dirname(remote_path))
-    client.workspace.upload(
-        remote_path, io.BytesIO(local_file.read_bytes()), format=ImportFormat.AUTO, overwrite=True
-    )
+    folder = f"{s.databricks_workspace_dir}/pipelines"
+    uploaded = upload_pipeline_folder(client, folder)
 
-    spec = bronze_pipeline_spec(remote_path)
-    pipeline_id = find_pipeline_id(spec["name"])
+    spec = bronze_pipeline_spec(folder)
+    pipeline_id = existing_pipeline_id()
     if pipeline_id:
-        client.pipelines.update(pipeline_id, **spec)
+        client.pipelines.update(pipeline_id, **spec)  # also renames a pipeline that still has the old name
         action = "updated"
     else:
         pipeline_id = client.pipelines.create(**spec).pipeline_id
         action = "created"
 
-    return {"pipeline_id": pipeline_id, "action": action, "source_path": remote_path, "name": spec["name"]}
+    return {"pipeline_id": pipeline_id, "action": action, "source_path": folder, "files": uploaded,
+            "name": spec["name"]}
 
 ACTIVE_STATES = {
     "QUEUED", "CREATED", "WAITING_FOR_RESOURCES", "INITIALIZING",
@@ -73,7 +97,7 @@ ACTIVE_STATES = {
 
 
 def _bronze_pipeline_id() -> str:
-    pipeline_id = find_pipeline_id(get_settings().databricks_bronze_pipeline_name)
+    pipeline_id = existing_pipeline_id()
     if not pipeline_id:
         raise ValueError("The Bronze pipeline is not deployed yet. Deploy it first.")
     return pipeline_id
