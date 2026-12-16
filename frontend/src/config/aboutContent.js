@@ -10,6 +10,7 @@ export const HOW_IT_WORKS = [
   { title: 'Silver', text: 'Rules from the Silver page clean the rows: trim, cast, rename, dates, value maps, the latest row per key and quality checks.' },
   { title: 'Gold', text: 'Group-by columns and measures (sum, avg, count, min, max) build business-ready tables, with an optional join and filter.' },
   { title: 'Use', text: 'Dashboards re-query Gold. The AI assistant answers questions with read-only SQL. The AI Pipeline Builder plans all of it from one file.' },
+  { title: 'Watch', text: 'Data Lineage maps each file to its dashboards, Data Quality tracks every check across runs, and a schedule runs the pipeline hourly, daily or weekly.' },
 ]
 
 export const ARCHITECTURE = [
@@ -30,6 +31,7 @@ export const IMPLEMENT_STEPS = [
 
 export const IN_SCOPE = [
   'File upload (CSV, Excel, JSON, Parquet) with a preview, into a Unity Catalog volume',
+  'Data profiling on upload: column types, nulls, top values and suggested Silver rules',
   'HTTPS API sources, with keys kept in Databricks secrets',
   'Bronze ingestion with Auto Loader and audit columns',
   'Silver rules, deduplication and data quality checks (warn, drop, quarantine)',
@@ -37,16 +39,19 @@ export const IN_SCOPE = [
   'Dashboards with bar, line, pie, table and KPI charts',
   'AI Data Assistant (SELECT-only SQL), AI-suggested configs and the AI Pipeline Builder',
   'Pipeline monitoring from the pipeline event log',
+  'Scheduled pipeline runs (hourly, daily or weekly) with pause, resume and next run times',
+  'Data Quality history: pass rate and trend for every check across runs',
+  'Data Lineage map from source file to Bronze, Silver, Gold and dashboards',
   'Password, read-only guest and connect-your-own-workspace logins',
   'Asset Bundle and project export, push to GitHub, CI/CD',
 ]
 
 export const FUTURE_SCOPE = [
-  'Scheduled pipeline runs, with alerts on failures or data quality drops',
+  'Alerts by email or chat on failed runs or data quality drops',
   'Database sources and change data capture (CDC)',
   'Streaming and real-time sources',
   'Full multi-user accounts with per-user permissions and audit',
-  'Data lineage view from file to dashboard',
+  'Column-level lineage and impact analysis before a change',
   'Faster first load with lazy-loaded pages',
 ]
 

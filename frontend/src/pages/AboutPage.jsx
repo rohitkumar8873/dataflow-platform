@@ -61,7 +61,7 @@ function AboutPage({ publicView = false }) {
 
       <section className="space-y-3">
         <SectionTitle icon={Boxes}>How the app works</SectionTitle>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           {HOW_IT_WORKS.map((step, i) => (
             <div key={step.title} className="relative rounded-xl border border-slate-200 bg-white p-4">
               <div className="flex items-center gap-2">
@@ -69,7 +69,7 @@ function AboutPage({ publicView = false }) {
                 <span className="font-semibold text-slate-800">{step.title}</span>
               </div>
               <p className="mt-2 text-sm text-slate-600">{step.text}</p>
-              {i < HOW_IT_WORKS.length - 1 && (
+              {i < HOW_IT_WORKS.length - 1 && i % 3 !== 2 && (
                 <ArrowRight className="absolute -right-3 top-1/2 hidden h-5 w-5 -translate-y-1/2 text-slate-400 md:block" aria-hidden="true" />
               )}
             </div>

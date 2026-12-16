@@ -258,7 +258,7 @@ export const guideSections = [
     "blocks": [
       {
         "type": "text",
-        "text": "Pipeline Monitoring shows every run of the pipeline that builds Bronze, Silver and Gold. It is read-only and never starts or changes the pipeline."
+        "text": "Pipeline Monitoring shows every run of the pipeline that builds Bronze, Silver and Gold. The Schedule card at the top can run the pipeline on a timetable (hourly, daily or weekly), pause it or remove it. The run list itself is read-only."
       },
       {
         "type": "shot",
