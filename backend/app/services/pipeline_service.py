@@ -124,6 +124,21 @@ def run_bronze_pipeline(full_refresh: bool = False) -> dict:
     }
 
 
+def stop_bronze_pipeline() -> dict:
+    """Stops the run in progress (Databricks cancels the active update). Tables keep what finished runs wrote,
+    and the next run carries on from the same checkpoints, so nothing is lost or loaded twice."""
+    pipeline_id = _bronze_pipeline_id()
+    client = get_workspace_client()
+    latest = client.pipelines.get(pipeline_id).latest_updates or []
+    current = latest[0] if latest else None
+    state = current.state.value if current and current.state else None
+    if state not in ACTIVE_STATES:
+        raise ValueError("The pipeline is not running, so there is nothing to stop.")
+    if state != "STOPPING":
+        client.pipelines.stop(pipeline_id)  # returns at once; the status shows STOPPING, then CANCELED
+    return {"pipeline_id": pipeline_id, "update_id": current.update_id, "state": "STOPPING"}
+
+
 def get_bronze_status(update_id: str | None = None) -> dict:
     pipeline_id = _bronze_pipeline_id()
     client = get_workspace_client()

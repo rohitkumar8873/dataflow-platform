@@ -20,10 +20,19 @@ export const defaultForm = () => ({
   minute: 0,
   days: ['MON'],
   timezone: browserTimezone(),
+  emails: '',
 })
 
 // Saved schedule from the API -> form (falls back to the default for a custom cron made in Databricks)
-export const formFromSchedule = (saved) => (saved?.schedule ? { ...defaultForm(), ...saved.schedule } : defaultForm())
+export const formFromSchedule = (saved) =>
+  saved?.schedule
+    ? { ...defaultForm(), ...saved.schedule, emails: (saved.alert_emails ?? saved.schedule.alert_emails ?? []).join(', ') }
+    : defaultForm()
+
+// "a@x.com, b@y.com; c@z.com" -> ["a@x.com", "b@y.com", "c@z.com"] (the backend checks each address)
+export const splitEmails = (text) => [...new Set((text || '').split(/[\s,;]+/).map((e) => e.trim()).filter(Boolean))]
+const EMAIL = /^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/
+export const badEmails = (text) => splitEmails(text).filter((e) => !EMAIL.test(e))
 
 const pad = (n) => String(n).padStart(2, '0')
 export const timeValue = (form) => `${pad(form.hour)}:${pad(form.minute)}`
@@ -46,7 +55,7 @@ export function describeForm(form) {
 
 // What to send: only the fields that matter for the chosen frequency
 export function requestFromForm(form, paused = false) {
-  const base = { frequency: form.frequency, minute: form.minute, timezone: form.timezone, paused }
+  const base = { frequency: form.frequency, minute: form.minute, timezone: form.timezone, paused, alert_emails: splitEmails(form.emails) }
   if (form.frequency === 'hourly') return { ...base, every_hours: form.every_hours }
   if (form.frequency === 'daily') return { ...base, hour: form.hour }
   return { ...base, hour: form.hour, days: DAYS.filter((d) => form.days.includes(d)) }

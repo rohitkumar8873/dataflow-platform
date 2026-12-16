@@ -10,7 +10,7 @@ export const HOW_IT_WORKS = [
   { title: 'Silver', text: 'Rules from the Silver page clean the rows: trim, cast, rename, dates, value maps, the latest row per key and quality checks.' },
   { title: 'Gold', text: 'Group-by columns and measures (sum, avg, count, min, max) build business-ready tables, with an optional join and filter.' },
   { title: 'Use', text: 'Dashboards re-query Gold. The AI assistant answers questions with read-only SQL. The AI Pipeline Builder plans all of it from one file.' },
-  { title: 'Watch', text: 'Data Lineage maps each file to its dashboards, Data Quality tracks every check across runs, and a schedule runs the pipeline hourly, daily or weekly.' },
+  { title: 'Watch', text: 'Data Lineage maps each file to its dashboards, Data Quality tracks every check across runs, a schedule runs the pipeline on a timer, and Alerts flag what went wrong.' },
 ]
 
 export const ARCHITECTURE = [
@@ -42,12 +42,13 @@ export const IN_SCOPE = [
   'Scheduled pipeline runs (hourly, daily or weekly) with pause, resume and next run times',
   'Data Quality history: pass rate and trend for every check across runs',
   'Data Lineage map from source file to Bronze, Silver, Gold and dashboards',
+  'Alerts for failed runs and quality drops, failure emails from the schedule, and Stop for a running pipeline',
   'Password, read-only guest and connect-your-own-workspace logins',
   'Asset Bundle and project export, push to GitHub, CI/CD',
 ]
 
 export const FUTURE_SCOPE = [
-  'Alerts by email or chat on failed runs or data quality drops',
+  'Alerts in Slack or Teams, and emails for quality drops and manual runs',
   'Database sources and change data capture (CDC)',
   'Streaming and real-time sources',
   'Full multi-user accounts with per-user permissions and audit',

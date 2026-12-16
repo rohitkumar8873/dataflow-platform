@@ -1,11 +1,14 @@
 """A pipeline schedule as the UI sends it. Only simple, readable patterns: every N hours, daily, or weekly."""
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 Frequency = Literal["hourly", "daily", "weekly"]
 Day = Literal["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
-EVERY_HOURS = (1, 2, 3, 4, 6, 8, 12)  # divide the day evenly, so runs land at the same times every day
+EVERY_HOURS = (1, 2, 3, 4, 6, 8, 12)
+MAX_ALERT_EMAILS = 5
+EMAIL = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")  # divide the day evenly, so runs land at the same times every day
 # Old names some browsers still report, mapped to the current ones every system knows
 TIMEZONE_ALIASES = {
     "Asia/Calcutta": "Asia/Kolkata", "Asia/Katmandu": "Asia/Kathmandu", "Asia/Saigon": "Asia/Ho_Chi_Minh",
@@ -21,6 +24,24 @@ class ScheduleRequest(BaseModel):
     days: list[Day] = Field(default_factory=lambda: ["MON"], max_length=7)  # weekly only
     timezone: str = Field("UTC", min_length=1, max_length=64)
     paused: bool = False
+    # Who Databricks emails when a scheduled run fails (Databricks sends it; the app keeps no mail service)
+    alert_emails: list[str] = Field(default_factory=list)
+
+    @field_validator("alert_emails")
+    @classmethod
+    def check_emails(cls, value: list[str]) -> list[str]:
+        emails: list[str] = []
+        for raw in value:
+            email = raw.strip()
+            if not email:
+                continue
+            if len(email) > 254 or not EMAIL.match(email):
+                raise ValueError(f"'{email}' is not an email address.")
+            if email.lower() not in (e.lower() for e in emails):
+                emails.append(email)
+        if len(emails) > MAX_ALERT_EMAILS:
+            raise ValueError(f"Use at most {MAX_ALERT_EMAILS} email addresses.")
+        return emails
 
     @field_validator("every_hours")
     @classmethod

@@ -2,13 +2,14 @@
 
 The app only manages the job it created (found by its name, tagged created_by=dataflow). The schedule is kept
 to simple patterns (every N hours, daily, weekly) so it can be shown back in plain words, and the next run
-times are worked out here without extra libraries. Saving a schedule deploys the pipeline first, so the
+times are worked out here without extra libraries. Failure emails use the job's own email notifications,
+so Databricks sends them and the app needs no mail service or extra secrets. Saving a schedule deploys the pipeline first, so the
 scheduled runs use the latest pipeline code; Silver and Gold rules are read from the metadata tables at run time.
 """
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from databricks.sdk.service.jobs import CronSchedule, JobSettings, PauseStatus, PipelineTask, Task
+from databricks.sdk.service.jobs import CronSchedule, JobEmailNotifications, JobSettings, PauseStatus, PipelineTask, Task
 
 from app.core.config import get_settings
 from app.schemas.schedule import ScheduleRequest
@@ -118,10 +119,13 @@ def get_schedule() -> dict:
         return {"job_name": job_name(), "scheduled": False}
     full = get_workspace_client().jobs.get(job.job_id)
     cron = full.settings.schedule if full.settings else None
+    emails = _alert_emails(full.settings)
     if not cron:
         return {"job_name": job_name(), "job_id": job.job_id, "scheduled": False, "recent_runs": _recent_runs(job.job_id)}
     paused = cron.pause_status == PauseStatus.PAUSED
     parsed = from_cron(cron.quartz_cron_expression, cron.timezone_id, paused)
+    if parsed:
+        parsed.alert_emails = emails
     return {
         "job_name": job_name(),
         "job_id": job.job_id,
@@ -132,8 +136,14 @@ def get_schedule() -> dict:
         "schedule": parsed.model_dump() if parsed else None,
         "description": describe(parsed) if parsed else f"Custom cron {cron.quartz_cron_expression} ({cron.timezone_id})",
         "next_runs": [] if paused or not parsed else next_runs(parsed),
+        "alert_emails": emails,
         "recent_runs": _recent_runs(job.job_id),
     }
+
+
+def _alert_emails(settings) -> list[str]:
+    notes = getattr(settings, "email_notifications", None) if settings else None
+    return list(getattr(notes, "on_failure", None) or [])
 
 
 def _settings(pipeline_id: str, s: ScheduleRequest) -> JobSettings:
@@ -147,6 +157,7 @@ def _settings(pipeline_id: str, s: ScheduleRequest) -> JobSettings:
         ),
         max_concurrent_runs=1,  # never start a run while the last one is still going
         tags=TAG,
+        email_notifications=JobEmailNotifications(on_failure=s.alert_emails) if s.alert_emails else None,
     )
 
 
@@ -158,7 +169,7 @@ def save_schedule(s: ScheduleRequest) -> dict:
     if job:
         client.jobs.reset(job.job_id, new_settings=settings)
     else:
-        client.jobs.create(**{k: getattr(settings, k) for k in ("name", "tasks", "schedule", "max_concurrent_runs", "tags")})
+        client.jobs.create(**{k: getattr(settings, k) for k in ("name", "tasks", "schedule", "max_concurrent_runs", "tags", "email_notifications")})
     return get_schedule()
 
 

@@ -14,6 +14,7 @@ import {
   Info,
   Network,
   ShieldCheck,
+  Bell,
 } from 'lucide-react'
 
 // Single source of truth for every module in the app.
@@ -41,6 +42,8 @@ export const navigationItems = [
     description: 'Track pipeline executions, durations, failures and data quality.' },
   { path: '/quality', label: 'Data Quality', icon: ShieldCheck, phase: 18,
     description: 'How every Silver quality check did across the latest pipeline runs, with trends.' },
+  { path: '/alerts', label: 'Alerts', icon: Bell, phase: 22,
+    description: 'Failed runs, schedule problems and quality checks that got worse, in one list.' },
   { path: '/lineage', label: 'Data Lineage', icon: Network, phase: 16,
     description: 'Interactive map of how each source flows through Bronze, Silver and Gold into dashboards.' },
   { path: '/settings', label: 'Settings', icon: Settings, phase: 3,

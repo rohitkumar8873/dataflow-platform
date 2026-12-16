@@ -12,8 +12,17 @@ export const registerBronzeSource = (sourceName) =>
 export const setBronzeSourceEnabled = (sourceName, enabled) =>
   apiClient.patch(`/api/bronze/sources/${enc(sourceName)}`, { enabled }, SLOW).then((r) => r.data)
 
+// Fired after a run starts or a stop is asked for, so the header status bar checks again at once
+export const PIPELINE_EVENT = 'dataflow:pipeline-changed'
+const changed = (data) => {
+  window.dispatchEvent(new Event(PIPELINE_EVENT))
+  return data
+}
+
 export const runBronzePipeline = (fullRefresh = false) =>
-  apiClient.post('/api/bronze/pipeline/run', { full_refresh: fullRefresh }, SLOW).then((r) => r.data)
+  apiClient.post('/api/bronze/pipeline/run', { full_refresh: fullRefresh }, SLOW).then((r) => changed(r.data))
+
+export const stopBronzePipeline = () => apiClient.post('/api/bronze/pipeline/stop', {}, SLOW).then((r) => changed(r.data))
 
 export const getBronzeStatus = () => apiClient.get('/api/bronze/pipeline/status', SLOW).then((r) => r.data)
 

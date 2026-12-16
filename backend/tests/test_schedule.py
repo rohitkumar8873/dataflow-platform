@@ -130,3 +130,22 @@ def test_save_creates_then_resets_and_pause_and_delete(fake):
 def test_pause_without_a_schedule_explains(fake):
     with pytest.raises(ValueError, match="no schedule"):
         ss.set_paused(True)
+
+
+def test_failure_emails_are_checked_and_cleaned():
+    s = ScheduleRequest(alert_emails=[" ops@example.com ", "", "OPS@example.com", "dev@example.org"])
+    assert s.alert_emails == ["ops@example.com", "dev@example.org"]
+    for bad in (["not-an-email"], ["a@b"], ["x@example.com, y@example.com"], [f"u{i}@example.com" for i in range(6)]):
+        with pytest.raises(ValidationError):
+            ScheduleRequest(alert_emails=bad)
+
+
+def test_failure_emails_go_on_the_job_and_come_back(fake):
+    result = ss.save_schedule(ScheduleRequest(alert_emails=["ops@example.com"]))
+    assert fake.jobs[1].email_notifications.on_failure == ["ops@example.com"]
+    assert result["alert_emails"] == ["ops@example.com"]
+    assert result["schedule"]["alert_emails"] == ["ops@example.com"]
+    assert ss.set_paused(True)["alert_emails"] == ["ops@example.com"]  # pausing keeps them
+
+    cleared = ss.save_schedule(ScheduleRequest())
+    assert fake.jobs[1].email_notifications is None and cleared["alert_emails"] == []

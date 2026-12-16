@@ -33,6 +33,12 @@ def run_pipeline(body: RunPipelineRequest):
     return pipeline_service.run_bronze_pipeline(body.full_refresh)
 
 
+@router.post("/pipeline/stop")
+def stop_pipeline():
+    """Stops the run in progress. Finished tables keep their data; the next run continues from there."""
+    return pipeline_service.stop_bronze_pipeline()
+
+
 @router.get("/pipeline/status")
 def pipeline_status(update_id: str | None = Query(None)):
     return pipeline_service.get_bronze_status(update_id)

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { CalendarClock, ExternalLink } from 'lucide-react'
+import { CalendarClock, ExternalLink, Mail } from 'lucide-react'
 import { deleteSchedule, getSchedule, pauseSchedule, saveSchedule } from '../../services/scheduleService'
 import { formatTime } from '../../utils/monitoringFormat'
 import {
-  DAYS, DAY_LABEL, EVERY_HOURS, describeForm, formFromSchedule, formatRunTime, parseTime, requestFromForm,
+  DAYS, DAY_LABEL, EVERY_HOURS, badEmails, describeForm, formFromSchedule, formatRunTime, parseTime, requestFromForm,
   timeValue, timezoneChoices, toggleDay,
 } from '../../utils/scheduleForm'
 
@@ -69,7 +69,8 @@ export default function ScheduleCard() {
 
   const data = state.data
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
-  const invalid = form?.frequency === 'weekly' && form.days.length === 0
+  const wrongEmails = form ? badEmails(form.emails) : []
+  const invalid = (form?.frequency === 'weekly' && form.days.length === 0) || wrongEmails.length > 0
 
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-4" aria-label="Pipeline schedule">
@@ -152,7 +153,27 @@ export default function ScheduleCard() {
               </div>
             )}
 
-            <p className={`text-sm ${invalid ? 'text-red-600' : 'text-slate-700'}`}>{describeForm(form)}</p>
+            <p className={`text-sm ${form.frequency === 'weekly' && form.days.length === 0 ? 'text-red-600' : 'text-slate-700'}`}>{describeForm(form)}</p>
+
+            <div className="space-y-1">
+              <label htmlFor="sched-emails" className="flex items-center gap-1.5 text-sm text-slate-700">
+                <Mail className="h-3.5 w-3.5 text-slate-500" /> Email when a scheduled run fails
+              </label>
+              <input
+                id="sched-emails"
+                type="text"
+                inputMode="email"
+                placeholder="you@example.com, teammate@example.com"
+                className={`${input} w-full max-w-md ${wrongEmails.length ? 'border-red-400' : ''}`}
+                value={form.emails}
+                onChange={(e) => set({ emails: e.target.value })}
+              />
+              <p className={`text-xs ${wrongEmails.length ? 'text-red-600' : 'text-slate-500'}`}>
+                {wrongEmails.length
+                  ? `Not an email address: ${wrongEmails.join(', ')}`
+                  : 'Up to 5 addresses. Databricks sends the email; runs started with Run pipeline show on the Alerts page instead.'}
+              </p>
+            </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <button

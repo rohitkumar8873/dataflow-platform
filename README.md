@@ -140,9 +140,16 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **Cost:** each scheduled run uses serverless compute. On Free Edition it counts toward the daily usage limit; on a paid workspace it is billed like any pipeline run. The card says so next to the Save button.
 - New routes: `GET/PUT/DELETE /api/schedule` and `POST /api/schedule/pause` (guests can only read).
 
+## Phase 22: alerts and stopping a run (done 2026-12-16)
+
+- **Alerts page and bell:** one list of what needs attention: the current streak of failed pipeline runs, a failed scheduled job run, a paused schedule or one with no failure email, and Silver checks that started failing, at least doubled (and grew by 5+ rows), or a latest pass rate under 95%. Worked out on request from the run history, the schedule job and the quality history, so nothing is stored. The bell in the header shows the critical and warning count.
+- **Failure emails:** the Schedule card takes up to 5 email addresses and saves them as the job's own `email_notifications.on_failure`, so Databricks sends the email. No mail service, SMTP secret or extra cost. Runs started with Run pipeline are covered by the Alerts page, not by email.
+- **Stop a running pipeline from any page:** a status bar in the header shows a running pipeline with its state and run time, and Stop (asks first) cancels the active update. Databricks cannot pause a pipeline run; finished tables keep their data and the next run continues from the same checkpoints. Guests do not see Stop. The status check is a REST call (no SQL warehouse): every 5 s while running, every 60 s otherwise, and not while the tab is hidden.
+- New routes: `GET /api/alerts` and `POST /api/bronze/pipeline/stop`.
+
 ## Future scope
 
-- Alerts on failed runs or quality drops (scheduling and the Data Quality page are done; alerts are not sent yet).
+- Alerts in Slack or Teams, and emails for quality drops and manual runs.
 - Lazy-loaded pages for a smaller frontend bundle.
 - Full multi-user accounts with per-user permissions.
 
@@ -168,7 +175,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 232 backend tests (1 skipped without PyYAML) and 99 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 243 backend tests (1 skipped without PyYAML) and 105 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.

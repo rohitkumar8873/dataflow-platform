@@ -315,7 +315,7 @@ export const guideSections = [
           ],
           [
             "Save, pause or remove",
-            "Save schedule creates or updates one Databricks job that runs the pipeline. Pause stops it without deleting it, and Resume starts it again. Remove schedule deletes the job."
+            "Save schedule creates or updates one Databricks job that runs the pipeline. Add email addresses to hear from Databricks when a scheduled run fails. Pause stops the schedule without deleting it, and Resume starts it again. Remove schedule deletes the job."
           ],
           [
             "Next runs",
@@ -391,6 +391,54 @@ export const guideSections = [
         "type": "tip",
         "label": "Tip:",
         "text": "the checks come from the Silver page. Add or change a check there, run the pipeline, and it shows up here from the next run."
+      }
+    ]
+  },
+  {
+    "id": "alerts",
+    "nav": "Alerts",
+    "step": "Step 3d",
+    "title": "See what needs attention, and stop a run",
+    "blocks": [
+      {
+        "type": "text",
+        "text": "Alerts lists failed pipeline runs, problems with the schedule, and Silver quality checks that started failing or got worse. While the pipeline runs, a status bar at the top of every page shows it, with a Stop button."
+      },
+      {
+        "type": "shot",
+        "img": "alerts.jpg",
+        "alt": "Alerts page with the running pipeline bar and the bell at the top",
+        "items": [
+          [
+            "Pipeline running",
+            "Shows on every page while a run is in progress, with its state and run time. Stop asks first, then cancels the run. Tables keep what finished runs wrote, and the next run carries on from there. Databricks cannot pause a run, only stop it."
+          ],
+          [
+            "Bell",
+            "How many critical and warning alerts there are. Click it to open this page."
+          ],
+          [
+            "Level filter",
+            "Show all alerts, or only critical, warning or info."
+          ],
+          [
+            "An alert",
+            "What happened, when, and what to do next. Critical means a run failed. Warning means a quality check got worse. Info is something to know, such as a paused schedule."
+          ],
+          [
+            "Open",
+            "Jumps to the page that explains it, or to the run in Databricks."
+          ],
+          [
+            "Refresh",
+            "Checks again. Alerts are worked out each time from the run history, so they are never out of date."
+          ]
+        ]
+      },
+      {
+        "type": "tip",
+        "label": "Email:",
+        "text": "add email addresses on the Schedule card in Pipeline Monitoring. Databricks then emails them when a scheduled run fails, with no extra service or cost."
       }
     ]
   },
