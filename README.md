@@ -112,6 +112,13 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **Bundle:** `src/` has the three layer files and `src/dashboards/*.sql`; the bundle's `README.md` explains the pipeline and how to deploy it.
 - **Also new:** the File Upload page stores Excel as CSV and JSON Lines as a JSON array, so Bronze can ingest them; the AI Pipeline Builder accepts `.jsonl` and `.ndjson`; a public About page (setup steps for the admin only).
 
+## Phase 16: interactive data lineage (done 2026-12-16)
+
+- **Data Lineage page** (`/lineage`): a left-to-right map of every source, Bronze, Silver and Gold table and dashboard, built only from the app's metadata tables (nothing hardcoded).
+- **Interactive:** hover a box to light up its full upstream and downstream path; click it for details (key columns, checks, Gold SQL, charts), a live row count and sample rows; jump to the layer's page; search by name; hide layers; zoom.
+- Gold dependencies come from the form (base and join) and from the tables named in its SQL, so custom-SQL Gold tables are linked too. If one metadata table can't be read, the rest of the graph still shows with a warning.
+- New read-only routes: `GET /api/lineage` and `GET /api/lineage/tables/{layer}/{name}` (guests can view).
+
 ## Future scope
 
 - Scheduling and alerts on failed runs or quality drops.
@@ -140,7 +147,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 202 backend tests (1 skipped without PyYAML) and 71 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 208 backend tests (1 skipped without PyYAML) and 81 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.

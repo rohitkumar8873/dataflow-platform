@@ -12,6 +12,7 @@ import {
   BookOpen,
   Sparkles,
   Info,
+  Network,
 } from 'lucide-react'
 
 // Single source of truth for every module in the app.
@@ -37,6 +38,8 @@ export const navigationItems = [
     description: 'Upload one file; the AI plans Silver, Gold and a dashboard, and one click builds them.' },
   { path: '/monitoring', label: 'Pipeline Monitoring', icon: Activity, phase: 10,
     description: 'Track pipeline executions, durations, failures and data quality.' },
+  { path: '/lineage', label: 'Data Lineage', icon: Network, phase: 16,
+    description: 'Interactive map of how each source flows through Bronze, Silver and Gold into dashboards.' },
   { path: '/settings', label: 'Settings', icon: Settings, phase: 3,
     description: 'Databricks connection, catalogs, schemas and app preferences.' },
   { path: '/guide', label: 'How to use', icon: BookOpen, phase: 13,
