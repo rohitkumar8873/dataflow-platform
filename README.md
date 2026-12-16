@@ -126,9 +126,16 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **Use file profile on Silver:** one click profiles the source's latest landed file and loads the rules into the form. Nothing is saved until you click Save.
 - Runs in the backend with pandas on the file itself (no SQL warehouse, so it is fast and free). New routes: `POST /api/uploads/profile` and `GET /api/uploads/sources/{name}/profile`.
 
+## Phase 18: data quality history (done 2026-12-16)
+
+- **Data Quality page** (`/quality`): how every Silver check did across the last 5, 10 or 25 pipeline runs.
+- **Interactive:** pass rate, failing checks, failed and dropped rows for the chosen run (with the change from the run before); a bar per run that you click to go back in time; a check table with each check's action (warn, drop, quarantine), a sparkline across runs, the change and its overall pass rate; search, table filter and "only failing"; click a check for its trend chart and per-run numbers.
+- Built on the run summaries Pipeline Monitoring already reads from the event log (and caches), so runs that were already looked at cost no extra warehouse time. Actions come from the saved Silver rules.
+- New read-only route: `GET /api/monitoring/quality?limit=10`.
+
 ## Future scope
 
-- Scheduling and alerts on failed runs or quality drops.
+- Scheduling and alerts on failed runs or quality drops (the Data Quality page shows the drops; alerts are not sent yet).
 - Lazy-loaded pages for a smaller frontend bundle.
 - Full multi-user accounts with per-user permissions.
 
@@ -154,7 +161,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 214 backend tests (1 skipped without PyYAML) and 86 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 218 backend tests (1 skipped without PyYAML) and 92 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.

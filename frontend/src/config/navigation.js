@@ -13,6 +13,7 @@ import {
   Sparkles,
   Info,
   Network,
+  ShieldCheck,
 } from 'lucide-react'
 
 // Single source of truth for every module in the app.
@@ -38,6 +39,8 @@ export const navigationItems = [
     description: 'Upload one file; the AI plans Silver, Gold and a dashboard, and one click builds them.' },
   { path: '/monitoring', label: 'Pipeline Monitoring', icon: Activity, phase: 10,
     description: 'Track pipeline executions, durations, failures and data quality.' },
+  { path: '/quality', label: 'Data Quality', icon: ShieldCheck, phase: 18,
+    description: 'How every Silver quality check did across the latest pipeline runs, with trends.' },
   { path: '/lineage', label: 'Data Lineage', icon: Network, phase: 16,
     description: 'Interactive map of how each source flows through Bronze, Silver and Gold into dashboards.' },
   { path: '/settings', label: 'Settings', icon: Settings, phase: 3,

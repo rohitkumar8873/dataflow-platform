@@ -19,6 +19,7 @@ import BuilderPage from './pages/BuilderPage'
 import AboutPage from './pages/AboutPage'
 import PublicAboutPage from './pages/PublicAboutPage'
 import LineagePage from './pages/LineagePage'
+import QualityPage from './pages/QualityPage'
 
 // Modules that have a real page. Anything not listed shows the placeholder.
 const pageComponents = {
@@ -33,6 +34,7 @@ const pageComponents = {
   '/assistant': AssistantPage,
   '/monitoring': MonitoringPage,
   '/lineage': LineagePage,
+  '/quality': QualityPage,
   '/builder': BuilderPage,
   '/about': AboutPage,
 }

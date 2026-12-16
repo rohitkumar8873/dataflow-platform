@@ -141,8 +141,8 @@ def _brief(summary: dict) -> dict:
     return {k: v for k, v in summary.items() if k not in ("tables", "errors")}
 
 
-def list_runs(limit: int = 10) -> dict:
-    """The latest runs, newest first, each with its state, duration, row totals and error count."""
+def full_runs(limit: int = 10) -> tuple[str, list[dict]]:
+    """The latest runs in full (per-table rows and data quality), newest first. Finished runs come from the cache."""
     client = get_workspace_client()
     pipeline_id = _bronze_pipeline_id()
     updates = client.pipelines.list_updates(pipeline_id=pipeline_id, max_results=limit).updates or []
@@ -152,6 +152,12 @@ def list_runs(limit: int = 10) -> dict:
         rows = _event_rows(pipeline_id, [u.update_id for u in missing])
         fresh = {u.update_id: _remember(_summarise_run(u, rows)) for u in missing}
     runs = [_finished_runs.get(_run_key(u.update_id)) or fresh[u.update_id] for u in updates]
+    return pipeline_id, runs
+
+
+def list_runs(limit: int = 10) -> dict:
+    """The latest runs, newest first, each with its state, duration, row totals and error count."""
+    pipeline_id, runs = full_runs(limit)
     return {"pipeline_id": pipeline_id, "runs": [_brief(r) for r in runs]}
 
 

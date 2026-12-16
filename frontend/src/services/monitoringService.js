@@ -9,3 +9,6 @@ export const getRuns = (limit = 10) =>
 
 export const getRun = (updateId) =>
   apiClient.get(`/api/monitoring/runs/${encodeURIComponent(updateId)}`, SLOW).then((r) => r.data)
+// How every Silver check did across the latest runs (reuses the cached run summaries)
+export const getQualityHistory = (limit = 10) =>
+  apiClient.get('/api/monitoring/quality', { ...SLOW, params: { limit } }).then((r) => r.data)
