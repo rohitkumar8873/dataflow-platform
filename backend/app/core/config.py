@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     guest_token_hours: int = 2
     allow_connect: bool = False  # visitors may connect their own Databricks workspace
     connect_token_hours: int = 8  # how long a connected session lasts
+    allow_sharing: bool = True  # admins may make read-only dashboard links; false switches every link off
 
     # --- Databricks connection ---
     databricks_host: str = ""

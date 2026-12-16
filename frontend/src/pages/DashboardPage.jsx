@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import ChartCard from '../components/dashboard/ChartCard'
 import ChartEditor from '../components/dashboard/ChartEditor'
+import SharePanel from '../components/dashboard/SharePanel'
+import { getRole } from '../services/authToken'
 import { Choice, Dropdown, TextField } from '../components/ui/FormControls'
 import {
   deleteDashboard,
@@ -25,6 +27,7 @@ export default function DashboardPage() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const [sharing, setSharing] = useState(false)
 
   // Once: Gold tables, chart options and saved dashboards (setState only in callbacks).
   // `active` ignores the answer of a run React already threw away (dev mode runs effects twice).
@@ -57,6 +60,7 @@ export default function DashboardPage() {
     setName(d?.dashboard_name || '')
     setCharts(d?.charts || [])
     setEditing(null)
+    setSharing(false)
     say('')
   }
 
@@ -115,6 +119,7 @@ export default function DashboardPage() {
   if (tables === null) return <p className="text-gray-500">Loading Gold tables…</p>
 
   const isSaved = saved.some((s) => s.dashboard_name === name)
+  const canShare = isSaved && !['guest', 'user'].includes(getRole()) // links use the app's own workspace
   const button = 'rounded px-4 py-2 text-sm font-medium disabled:opacity-50'
 
   return (
@@ -172,12 +177,19 @@ export default function DashboardPage() {
         >
           Refresh data
         </button>
+        {canShare && (
+          <button type="button" className={`${button} border border-indigo-300 text-indigo-700 hover:bg-indigo-50`} onClick={() => setSharing(!sharing)}>
+            Share
+          </button>
+        )}
         {isSaved && (
           <button type="button" className={`${button} text-red-600 hover:bg-red-50`} disabled={busy} onClick={remove}>
             Delete
           </button>
         )}
       </section>
+
+      {sharing && canShare && <SharePanel name={name} onClose={() => setSharing(false)} />}
 
       {error && <p className="whitespace-pre-wrap rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {notice && <p className="rounded bg-green-50 p-3 text-sm text-green-700">{notice}</p>}

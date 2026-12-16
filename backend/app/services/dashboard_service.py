@@ -133,4 +133,6 @@ def delete_dashboard(name: str) -> dict:
     databricks_service.execute_statement(
         f"DELETE FROM {dashboard_config_table()} WHERE dashboard_name = :name", {"name": name}
     )
+    from app.services import share_service  # its links go with it (late import: share_service imports this module)
+    share_service.revoke_all(name)
     return {"deleted": name}

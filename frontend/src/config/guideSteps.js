@@ -684,6 +684,42 @@ export const guideSections = [
         "type": "tip",
         "label": "Careful:",
         "text": "Delete, in red at the top, removes the whole dashboard."
+      },
+      {
+        "type": "heading",
+        "text": "Share a dashboard, or download a chart"
+      },
+      {
+        "type": "shot",
+        "img": "share.jpg",
+        "alt": "Share panel on the Dashboard Builder with a new link, the list of links and the CSV and PNG buttons",
+        "items": [
+          [
+            "Share",
+            "Shows on a saved dashboard. Only the admin (or anyone when login is off) can share. Guests and connected workspaces can't."
+          ],
+          [
+            "How long",
+            "Pick 1, 7 or 30 days, then Create link."
+          ],
+          [
+            "The link",
+            "Copy it now. For safety only a fingerprint of it is stored, so the full link is shown just this once. Anyone with it sees the charts and numbers, read-only, without logging in. No SQL, other tables or settings."
+          ],
+          [
+            "Links that work now",
+            "Every link still working, with its end date. Revoke stops one at once. Deleting the dashboard removes its links too."
+          ],
+          [
+            "CSV and PNG",
+            "On every chart, here and on a shared page. CSV is the chart's numbers. PNG is the picture with its title (and legend for a pie). Both are made in your browser, with no extra query."
+          ]
+        ]
+      },
+      {
+        "type": "tip",
+        "label": "Good to know:",
+        "text": "a shared page re-runs the chart queries at most once a minute, however many people open it, so it costs little warehouse time. Each open still needs the backend and the SQL warehouse, which may take a minute to wake up on free plans."
       }
     ]
   },

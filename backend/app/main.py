@@ -17,6 +17,7 @@ from app.routers import builder as builder_router
 from app.routers import lineage as lineage_router
 from app.routers import schedule as schedule_router
 from app.routers import alerts as alerts_router
+from app.routers import shares as shares_router
 
 settings = get_settings()
 setup_logging()
@@ -61,6 +62,8 @@ app.include_router(builder_router.router, dependencies=protected)
 app.include_router(lineage_router.router, dependencies=protected)
 app.include_router(schedule_router.router, dependencies=protected)
 app.include_router(alerts_router.router, dependencies=protected)
+app.include_router(shares_router.router)  # carries its own require_auth
+app.include_router(shares_router.public_router)  # no login: the link's token is the key
 
 logger.info(
     "%s v%s started (environment=%s, login=%s)",

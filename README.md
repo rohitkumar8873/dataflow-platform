@@ -147,6 +147,14 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **Stop a running pipeline from any page:** a status bar in the header shows a running pipeline with its state and run time, and Stop (asks first) cancels the active update. Databricks cannot pause a pipeline run; finished tables keep their data and the next run continues from the same checkpoints. Guests do not see Stop. The status check is a REST call (no SQL warehouse): every 5 s while running, every 60 s otherwise, and not while the tab is hidden.
 - New routes: `GET /api/alerts` and `POST /api/bronze/pipeline/stop`.
 
+## Phase 23: dashboard sharing and export (done 2026-12-16)
+
+- **Download:** every chart has CSV (the chart's numbers, with the real column names) and PNG (the drawing with its title, and the legend for a pie). Both are made in the browser from rows already loaded, so no extra query runs. CSV cells that look like spreadsheet formulas are written as text (CSV injection).
+- **Read-only links:** on a saved dashboard, Share makes a link that works for 1, 7 or 30 days: `/share/<catalog>/<token>`. Anyone with it sees the charts without logging in. The token is random (192 bits) and only its SHA-256 hash is stored, in `<catalog>.metadata.dashboard_shares` (made on first use), so the table never holds a working link and the link is shown once. Links can be revoked one by one, and deleting a dashboard removes its links.
+- **What a shared page can do:** only re-run that dashboard's saved, checked chart queries on Gold. The answer has no SQL, and a failed chart shows a plain message, not the error. Unknown, expired and revoked links all get the same 404. Answers are cached for a minute per link to keep warehouse use low.
+- **Who can share:** the admin, or anyone when login is off. Guests can't (read-only), and connected workspaces can't, because the backend does not keep their credentials. Set `ALLOW_SHARING=false` to switch every link off.
+- New routes: `GET/POST /api/dashboards/{name}/shares`, `DELETE /api/dashboards/{name}/shares/{share_id}`, and the public `GET /api/public/dashboards/{catalog}/{token}`.
+
 ## Future scope
 
 - Alerts in Slack or Teams, and emails for quality drops and manual runs.
@@ -175,7 +183,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 243 backend tests (1 skipped without PyYAML) and 105 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 249 backend tests (1 skipped without PyYAML) and 112 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.

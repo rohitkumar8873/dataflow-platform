@@ -31,3 +31,12 @@ export const saveDashboard = (name, charts) =>
   apiClient.put(`/api/dashboards/${enc(name)}`, { charts }, SLOW).then((r) => r.data)
 
 export const deleteDashboard = (name) => apiClient.delete(`/api/dashboards/${enc(name)}`, SLOW).then((r) => r.data)
+// Read-only links. The token comes back only when a link is made; the server keeps just its hash.
+export const listShares = (name) => apiClient.get(`/api/dashboards/${enc(name)}/shares`, SLOW).then((r) => r.data)
+export const createShare = (name, days) =>
+  apiClient.post(`/api/dashboards/${enc(name)}/shares`, { days }, SLOW).then((r) => r.data)
+export const revokeShare = (name, shareId) =>
+  apiClient.delete(`/api/dashboards/${enc(name)}/shares/${enc(shareId)}`, SLOW).then((r) => r.data)
+export const getSharedDashboard = (catalog, token) =>
+  apiClient.get(`/api/public/dashboards/${enc(catalog)}/${enc(token)}`, SLOW).then((r) => r.data)
+export const shareUrl = (share) => `${window.location.origin}/share/${share.catalog}/${share.token}`

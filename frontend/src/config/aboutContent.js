@@ -36,7 +36,7 @@ export const IN_SCOPE = [
   'Bronze ingestion with Auto Loader and audit columns',
   'Silver rules, deduplication and data quality checks (warn, drop, quarantine)',
   'Gold aggregations with a dry run before saving',
-  'Dashboards with bar, line, pie, table and KPI charts',
+  'Dashboards with bar, line, pie, table and KPI charts, CSV and PNG download, and read-only share links that expire',
   'AI Data Assistant (SELECT-only SQL), AI-suggested configs and the AI Pipeline Builder',
   'Pipeline monitoring from the pipeline event log',
   'Scheduled pipeline runs (hourly, daily or weekly) with pause, resume and next run times',

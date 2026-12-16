@@ -21,6 +21,7 @@ import PublicAboutPage from './pages/PublicAboutPage'
 import LineagePage from './pages/LineagePage'
 import QualityPage from './pages/QualityPage'
 import AlertsPage from './pages/AlertsPage'
+import SharedDashboardPage from './pages/SharedDashboardPage'
 
 // Modules that have a real page. Anything not listed shows the placeholder.
 const pageComponents = {
@@ -46,6 +47,7 @@ function App() {
   const { pathname } = useLocation()
   if (pathname === '/guide') return <GuidePage />
   if (pathname === '/about-dataflow') return <PublicAboutPage />
+  if (pathname.startsWith('/share/')) return <SharedDashboardPage pathname={pathname} />
 
   return (
     // AuthGate shows the login screen first when the backend has a password set
