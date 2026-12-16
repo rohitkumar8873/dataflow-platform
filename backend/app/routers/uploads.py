@@ -1,7 +1,7 @@
 from fastapi import APIRouter, File, Form, Query, UploadFile
 
 from app.core.config import get_settings
-from app.services import file_service, upload_service
+from app.services import ai_plan_service, file_service, upload_service
 
 router = APIRouter(prefix="/api/uploads", tags=["uploads"])
 
@@ -37,9 +37,16 @@ def upload_file(
     file: UploadFile = File(...),
     source_name: str = Form(..., min_length=1, max_length=100, pattern=r"^[A-Za-z_][A-Za-z0-9_]*$"),
 ):
+    """Store the file in the landing volume. Bronze (Auto Loader) reads csv, json and parquet only,
+    so Excel is stored as CSV (first sheet) and JSON Lines as one JSON array, like the AI Pipeline Builder."""
     settings = get_settings()
     data = file.file.read(settings.upload_max_bytes + 1)
-    return upload_service.save_upload(data, file.filename, source_name)
+    ext = file_service.validate_upload(file.filename, len(data))
+    try:
+        data, filename, _ = ai_plan_service.to_landing_file(data, file.filename, ext)
+    except Exception as exc:  # any parse error means the file can't be used
+        raise ValueError(f"Could not read the file as {ext.upper()}: {exc}") from exc
+    return upload_service.save_upload(data, filename, source_name)
 
 
 @router.get("")
