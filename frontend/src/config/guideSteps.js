@@ -153,7 +153,7 @@ export const guideSections = [
   },
   {
     "id": "api",
-    "nav": "API source",
+    "nav": "API to table",
     "step": "Step 2b",
     "title": "Or pull data from any API, with AI",
     "blocks": [
@@ -201,9 +201,54 @@ export const guideSections = [
         ]
       },
       {
-        "type": "tip",
-        "label": "Try it:",
-        "text": "source name weather_delhi and URL https://api.open-meteo.com/v1/forecast?latitude=28.61&longitude=77.21&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m&forecast_days=2 give 48 hourly rows. Other free APIs with no key: https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson and https://dummyjson.com/products?limit=100"
+        "type": "heading",
+        "text": "Which button to use"
+      },
+      {
+        "type": "faq",
+        "items": [
+          [
+            "Find records with AI",
+            "A dry run: it fetches once from DataFlow's server, shows the AI's plan and the first rows, and saves nothing. Use it to check a new API before landing it."
+          ],
+          [
+            "Run in Databricks (the usual choice)",
+            "Runs the api_to_table notebook on serverless compute. It takes 30 seconds to 2 minutes to start, then fetches from Databricks, lands the rows, registers the source for Bronze and, with Build tables now ticked, runs the pipeline. Best on the live site, because free APIs rarely refuse Databricks."
+          ],
+          [
+            "Fetch on server",
+            "Quick (a few seconds) and uses no Databricks compute, but only lands the CSV: run Bronze yourself afterwards. Use it for sites Databricks can't reach and on your local app. On the live site free APIs often answer HTTP 429, because the free server shares its internet address with many other apps."
+          ],
+          [
+            "Forget saved key",
+            "Deletes the saved API key for that source name from the Databricks secret scope."
+          ]
+        ]
+      },
+      {
+        "type": "heading",
+        "text": "Free APIs to test with (no key)"
+      },
+      {
+        "type": "faq",
+        "items": [
+          [
+            "crypto_markets: a flat list",
+            "https://api.coingecko.com/api/v3/coins/markets?vs_currency=inr&per_page=50&page=1 gives 50 rows at the root: price, market cap and volume."
+          ],
+          [
+            "dummy_users: records under a key, nested objects",
+            "https://dummyjson.com/users?limit=100 gives 100 rows at users. Nested fields become columns such as address_city and company_name."
+          ],
+          [
+            "weather_delhi: column-style lists",
+            "https://api.open-meteo.com/v1/forecast?latitude=28.61&longitude=77.21&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m&forecast_days=2 gives 48 hourly rows at hourly, with latitude and longitude added to each row."
+          ],
+          [
+            "india_gdp: a list of two parts",
+            "https://api.worldbank.org/v2/country/IND/indicator/NY.GDP.MKTP.CD?format=json&per_page=70 has paging info first and the records second, so the AI should pick path 1. About 65 yearly rows: a good line chart."
+          ]
+        ]
       },
       {
         "type": "tip",
@@ -1091,6 +1136,14 @@ export const guideSections = [
           [
             "Source says \"Not registered\"",
             "Go to Bronze, click Register, then Run pipeline."
+          ],
+          [
+            "\"The API answered HTTP 429\"",
+            "The API is limiting requests from DataFlow's shared free server. Click Run in Databricks instead, or use the local app."
+          ],
+          [
+            "\"Databricks could not reach …\"",
+            "Databricks Free Edition only lets notebooks call some outside sites. Use Fetch on server for that API, ideally from the local app."
           ],
           [
             "A pipeline seems stuck",

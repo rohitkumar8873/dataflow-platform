@@ -52,7 +52,7 @@ function Block({ block, onOpen }) {
         {block.items.map(([question, answer]) => (
           <div key={question} className="rounded-xl border border-slate-200 bg-white p-4">
             <p className="font-semibold text-slate-900">{question}</p>
-            <p className="mt-1 text-sm text-slate-600">{answer}</p>
+            <p className="mt-1 text-sm text-slate-600 [overflow-wrap:anywhere]">{answer}</p>
           </div>
         ))}
       </div>
