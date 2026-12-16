@@ -204,6 +204,50 @@ export const guideSections = [
     ]
   },
   {
+    "id": "profile",
+    "nav": "Data profile",
+    "step": "Step 2c",
+    "title": "Check the file's quality before you build anything",
+    "blocks": [
+      {
+        "type": "text",
+        "text": "As soon as you pick a file on File Upload, a Data profile appears under the preview. It reads the whole file on the server, stores nothing, and tells you what needs cleaning."
+      },
+      {
+        "type": "shot",
+        "img": "profile.jpg",
+        "alt": "Data profile on the File Upload page with summary cards, suggested Silver rules and one card per column",
+        "items": [
+          [
+            "Summary",
+            "Rows, columns, exact duplicate rows and how complete the file is. The key column is the one that is always filled and unique, so it can remove duplicates in Silver."
+          ],
+          [
+            "Suggested Silver rules",
+            "What DataFlow would clean, column by column: the key, dates stored as text, extra spaces, mixed case, numbers stored as text and empty values."
+          ],
+          [
+            "Only columns with issues",
+            "Hides the clean columns so you see only what needs work."
+          ],
+          [
+            "A column with an issue",
+            "The problem in orange, and the rule that fixes it in purple. Here the dates are text, so the suggestion is to cast them to a date."
+          ],
+          [
+            "A clean column",
+            "Type, how full it is, distinct values and the most common values. Number columns also show a small histogram: hover a bar to read it."
+          ]
+        ]
+      },
+      {
+        "type": "tip",
+        "label": "Next:",
+        "text": "after the source is registered on Bronze, open Silver and click Use file profile. The suggested rules fill the Silver form, and you review them before you save."
+      }
+    ]
+  },
+  {
     "id": "bronze",
     "nav": "Bronze",
     "step": "Step 3",
@@ -254,7 +298,7 @@ export const guideSections = [
     "id": "monitoring",
     "nav": "Monitoring",
     "step": "Step 3b",
-    "title": "Check run history and data quality",
+    "title": "Schedule the pipeline and check run history",
     "blocks": [
       {
         "type": "text",
@@ -263,33 +307,90 @@ export const guideSections = [
       {
         "type": "shot",
         "img": "monitoring.jpg",
-        "alt": "Pipeline Monitoring page with summary cards and recent runs",
+        "alt": "Pipeline Monitoring page with the Schedule card, summary cards and recent runs",
         "items": [
+          [
+            "How often",
+            "Every few hours, daily or weekly (pick the days), the time, and your time zone."
+          ],
+          [
+            "Save, pause or remove",
+            "Save schedule creates or updates one Databricks job that runs the pipeline. Pause stops it without deleting it, and Resume starts it again. Remove schedule deletes the job."
+          ],
+          [
+            "Next runs",
+            "The next three times the pipeline will run, in your time zone."
+          ],
+          [
+            "Latest scheduled runs",
+            "The last runs the job started, with a link to each run in Databricks."
+          ],
           [
             "Summary cards",
             "The latest run's status, the success rate over the last 10 finished runs, the average run time, and the rows and quarantined rows in the latest run."
           ],
           [
-            "Status",
-            "COMPLETED or FAILED for each run, newest first."
-          ],
-          [
-            "Rows written, quarantined, errors",
-            "How much data each run wrote, how many rows a quarantine check set aside, and how many errors it hit. Errors in red mean the run failed."
-          ],
-          [
-            "Trigger",
-            "What started the run. API_CALL is a Run pipeline click in DataFlow. RETRY_ON_FAILURE is Databricks retrying a failed run by itself."
-          ],
-          [
-            "Details",
-            "Opens the details of that one run, including the error message when it failed."
+            "Recent runs and trigger",
+            "Every run, newest first, with rows written, quarantined rows and errors. Trigger says what started it: JOB_TASK is the schedule, API_CALL is a Run pipeline click, RETRY_ON_FAILURE is Databricks retrying by itself. Click Details for one run, including its error."
           ],
           [
             "Refresh",
-            "Reloads the history."
+            "Reloads the run history."
           ]
         ]
+      },
+      {
+        "type": "tip",
+        "label": "Cost:",
+        "text": "each scheduled run uses serverless compute. On Databricks Free Edition it counts toward the daily usage limit, and on a paid workspace it is billed like any pipeline run. Pick the least frequent schedule you need, and pause it when you are not using it."
+      }
+    ]
+  },
+  {
+    "id": "quality",
+    "nav": "Data Quality",
+    "step": "Step 3c",
+    "title": "See whether data quality is getting better or worse",
+    "blocks": [
+      {
+        "type": "text",
+        "text": "Data Quality shows every Silver quality check across the latest pipeline runs, so you can spot a check that starts failing. It is read-only."
+      },
+      {
+        "type": "shot",
+        "img": "quality.jpg",
+        "alt": "Data Quality page with summary cards, failed rows per run and the checks table",
+        "items": [
+          [
+            "Summary cards",
+            "For the selected run: the pass rate over all checks, how many checks failed, the failed rows compared with the run before, and the rows that were dropped."
+          ],
+          [
+            "Failed rows per run",
+            "One bar per run, oldest on the left. Click a bar to look at that run."
+          ],
+          [
+            "Run chips",
+            "The same runs as buttons. The highlighted one is the run shown below."
+          ],
+          [
+            "Runs and Refresh",
+            "Choose how many runs to compare, and reload."
+          ],
+          [
+            "Filters",
+            "Search for a check, pick one table, or tick Only failing."
+          ],
+          [
+            "A check",
+            "Its table, its action (warn keeps the row, drop removes it, quarantine moves it to a separate table), a sparkline over all runs, the change from the run before and the pass rate. Click the row for a chart and a table of every run."
+          ]
+        ]
+      },
+      {
+        "type": "tip",
+        "label": "Tip:",
+        "text": "the checks come from the Silver page. Add or change a check there, run the pipeline, and it shows up here from the next run."
       }
     ]
   },
@@ -302,6 +403,11 @@ export const guideSections = [
       {
         "type": "text",
         "text": "Silver applies your cleaning rules to a Bronze table. You choose the rules, try them on real data, then save. The pipeline builds the Silver table from what you saved."
+      },
+      {
+        "type": "tip",
+        "label": "Shortcut:",
+        "text": "click Use file profile to fill the form with the rules suggested by the Data profile of the latest uploaded file. Review them, then save."
       },
       {
         "type": "heading",
@@ -727,6 +833,54 @@ export const guideSections = [
     ]
   },
   {
+    "id": "lineage",
+    "nav": "Data Lineage",
+    "step": "Step 6d",
+    "title": "Trace any table from file to dashboard",
+    "blocks": [
+      {
+        "type": "text",
+        "text": "Data Lineage draws one map of every source, its Bronze, Silver and Gold tables, and the dashboards that use them. It is read from DataFlow's own settings, so a table appears as soon as its rules are saved."
+      },
+      {
+        "type": "shot",
+        "img": "lineage.jpg",
+        "alt": "Data Lineage page with the layer map and the details panel for a Silver table",
+        "items": [
+          [
+            "Layer chips",
+            "How many items each layer has. Click a chip to hide or show that layer."
+          ],
+          [
+            "Find and zoom",
+            "Type part of a name to highlight the matching tables and their paths. Zoom in or out, or reset to 100%."
+          ],
+          [
+            "A table",
+            "Hover it to light up everything it comes from and everything it feeds. Click it to open the details. A dashed box is a disabled Bronze source."
+          ],
+          [
+            "Details",
+            "The full table name, key columns, quality checks, the live row count, what feeds it, what it feeds, and five sample rows."
+          ],
+          [
+            "Open the page",
+            "Jumps to the Bronze, Silver, Gold or Dashboard page for that item, to change it."
+          ],
+          [
+            "Refresh",
+            "Reloads the map after you save new rules."
+          ]
+        ]
+      },
+      {
+        "type": "tip",
+        "label": "Tip:",
+        "text": "if a source stops at Bronze, it has no saved Silver rules yet. Open Silver, set the rules and save, and the rest of its path appears."
+      }
+    ]
+  },
+  {
     "id": "settings",
     "nav": "Settings",
     "step": "Step 7",
@@ -843,6 +997,14 @@ export const guideSections = [
           [
             "A pipeline seems stuck",
             "Startup takes a few minutes on serverless compute. Click Refresh. If it says Failed, open Pipeline Monitoring and click Details on that run to see the error."
+          ],
+          [
+            "A scheduled run is waiting",
+            "WAITING_FOR_RESOURCES means Databricks is queueing serverless compute, which can take a few minutes on Free Edition. If it never starts, the daily usage limit may be used up: pause the schedule and try again the next day."
+          ],
+          [
+            "The lineage stops at Bronze",
+            "That source has no saved Silver rules. Open Silver, set the rules, save, and click Refresh on Data Lineage."
           ],
           [
             "A Silver or Gold table is empty",
