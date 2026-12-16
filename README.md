@@ -164,6 +164,8 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **The key stays in the secret scope:** a key typed on the page is saved there first. The notebook reads it with `dbutils.secrets.get`, so it is never in the run's parameters, the notebook or our tables.
 - New routes: `POST /api/api-sources/detect`, `POST /api/api-sources/notebook-runs` and `GET /api/api-sources/notebook-runs/{run_id}` (only answers for runs DataFlow started in this catalog). `POST /api/api-sources/fetch` now finds the records itself when the path is empty.
 
+- **Delete a source:** on Data Sources, open a source and click "Delete source…". `GET /api/sources/{name}/delete-check` shows what would go and what blocks it (Silver rules or a Gold table built on it, or a running pipeline) and changes nothing. `POST /api/sources/{name}/delete` with the name typed again removes the landed files, the upload log rows, the Bronze setup and any saved API key. The pipeline drops the Bronze table on its next run. Guests can't delete.
+
 ## Future scope
 
 - Alerts in Slack or Teams, and emails for quality drops and manual runs.
@@ -192,7 +194,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 275 backend tests (1 skipped without PyYAML) and 115 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 283 backend tests (1 skipped without PyYAML) and 117 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.

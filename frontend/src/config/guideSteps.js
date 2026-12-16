@@ -209,6 +209,11 @@ export const guideSections = [
         "type": "tip",
         "label": "The notebook:",
         "text": "open notebooks/api_to_table in your Databricks workspace to run it by hand: fill in the widgets at the top and click Run all. DataFlow rewrites it each time you click Run in Databricks, so keep your own changes in a copy."
+      },
+      {
+        "type": "tip",
+        "label": "Delete a source:",
+        "text": "click it under Data sources, scroll down and click \"Delete source…\". DataFlow first shows what will go (its landed files, upload history, Bronze setup and saved API key) and what blocks it, such as Silver rules or a Gold table built on it, or a running pipeline. Type the name to confirm. The Bronze table itself is removed the next time the pipeline runs. This can't be undone."
       }
     ]
   },

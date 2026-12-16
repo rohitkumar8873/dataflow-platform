@@ -6,6 +6,8 @@ import PreviewTable from '../components/upload/PreviewTable'
 import { useAsyncData } from '../hooks/useAsyncData'
 import * as sources from '../services/sourceService'
 import ApiSourceCard from '../components/sources/ApiSourceCard'
+import DeleteSourcePanel from '../components/sources/DeleteSourcePanel'
+import { getRole } from '../services/authToken'
 
 const buttonClass =
   'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50'
@@ -30,7 +32,7 @@ function formatDate(value) {
 }
 
 // ---------- Detail for one source ----------
-function SourceDetail({ source }) {
+function SourceDetail({ source, onDeleted }) {
   const files = useAsyncData(() => sources.listSourceFiles(source.source_name), [source.source_name])
   const fileRows = (files.data ?? []).map((f) => ({
     ...f,
@@ -57,6 +59,8 @@ function SourceDetail({ source }) {
           <PreviewTable columns={FILE_COLUMNS} rows={fileRows} />
         )}
       </Card>
+
+      {getRole() !== 'guest' && <DeleteSourcePanel sourceName={source.source_name} onDeleted={onDeleted} />}
     </div>
   )
 }
@@ -65,7 +69,13 @@ function SourceDetail({ source }) {
 function DataSourcesPage() {
   const { data, error, loading, reload } = useAsyncData(sources.listSources)
   const [selected, setSelected] = useState(null)
+  const [deleted, setDeleted] = useState(null)
   const selectedSource = data?.find((s) => s.source_name === selected)
+  const onDeleted = (result) => {
+    setDeleted(result)
+    setSelected(null)
+    reload()
+  }
 
   return (
     <div className="space-y-6">
@@ -104,7 +114,12 @@ function DataSourcesPage() {
         )}
       </Card>
 
-      {selectedSource && <SourceDetail key={selectedSource.source_name} source={selectedSource} />}
+      {deleted && (
+        <p className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+          Deleted {deleted.source_name}: {deleted.deleted_files} file(s) and its records. {deleted.note}
+        </p>
+      )}
+      {selectedSource && <SourceDetail key={selectedSource.source_name} source={selectedSource} onDeleted={onDeleted} />}
     </div>
   )
 }
