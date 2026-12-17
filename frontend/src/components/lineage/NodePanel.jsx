@@ -19,7 +19,8 @@ function Row({ label, children }) {
 export default function NodePanel({ node, graph, onSelect, onClose }) {
   const navigate = useNavigate()
   const [stats, setStats] = useState({ key: null, data: null, error: '' })
-  const isTable = TABLE_LAYERS.includes(node.layer)
+  // A Silver table from another catalog is shown, but its row count is not read from here
+  const isTable = TABLE_LAYERS.includes(node.layer) && !node.details?.external
   const key = node.id
 
   useEffect(() => {
@@ -87,7 +88,12 @@ export default function NodePanel({ node, graph, onSelect, onClose }) {
             <Row label="Status">{d.enabled === false ? 'Disabled' : d.enabled ? 'Enabled' : 'Not registered'}</Row>
           </>
         )}
-        {node.layer === 'silver' && (
+        {d.external && (
+          <Row label="Catalog">
+            {d.catalog} <span className="text-slate-500">(another catalog: its rules live there)</span>
+          </Row>
+        )}
+        {node.layer === 'silver' && !d.external && (
           <>
             <Row label="Key columns">{(d.primary_keys ?? []).join(', ') || 'none'}</Row>
             <Row label="Quality checks">{d.checks ?? 0}</Row>
@@ -131,13 +137,15 @@ export default function NodePanel({ node, graph, onSelect, onClose }) {
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={() => navigate(info.page)}
-          className="mt-4 w-full rounded-lg border border-indigo-200 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
-        >
-          Open {info.label} page
-        </button>
+        {!d.external && (
+          <button
+            type="button"
+            onClick={() => navigate(info.page)}
+            className="mt-4 w-full rounded-lg border border-indigo-200 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
+          >
+            Open {info.label} page
+          </button>
+        )}
       </div>
     </aside>
   )

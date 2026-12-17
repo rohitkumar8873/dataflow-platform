@@ -1,8 +1,9 @@
 from typing import get_args
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Header, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+from app.core.auth import _is_guest
 from app.schemas.gold import AggFunc, GoldConfigRequest, JoinType
 from app.services import gold_service, layer_delete_service
 
@@ -16,8 +17,12 @@ def rule_options():
 
 
 @router.get("/silver-tables")
-def silver_tables():
-    return gold_service.silver_tables()
+def silver_tables(catalog: str | None = Query(None, pattern=r"^[A-Za-z0-9_]+$", max_length=100),
+                  authorization: str | None = Header(default=None)):
+    """Silver tables for the pickers. With catalog=..., another catalog's (not for guests, who stay in theirs)."""
+    if catalog and _is_guest(authorization):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Guests can only use the default catalog.")
+    return gold_service.silver_tables(catalog)
 
 
 @router.get("/tables")

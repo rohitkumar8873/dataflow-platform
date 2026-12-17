@@ -9,6 +9,7 @@ import * as dbx from '../services/databricksService'
 import WorkspaceSetupCard from '../components/setup/WorkspaceSetupCard'
 import BundleCard from '../components/setup/BundleCard'
 import GitHubCard from '../components/setup/GitHubCard'
+import ProjectCard from '../components/project/ProjectCard'
 
 const buttonClass =
   'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50'
@@ -197,6 +198,7 @@ function CatalogExplorer() {
 function SettingsPage() {
   return (
     <div className="space-y-6">
+      <ProjectCard />
       <ConnectionCard />
       <WorkspaceSetupCard />
       <BundleCard />

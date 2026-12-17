@@ -118,6 +118,9 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 | 27 | Scheduled API refresh and an API help panel |
 | 28 | AI fix for failing checks |
 | 29 | Delete Silver rules and Gold tables |
+| 30 | Project name on first visit |
+| 31 | Cross-catalog Gold: several joins, each from any catalog |
+| 32 | Showcase website: download it or deploy it to your own Vercel account |
 
 ## Phase 1: project setup and plan
 
@@ -299,6 +302,35 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - Blocked while something is built on top (a Gold table on that Silver source, a dashboard chart on that Gold table) or while the pipeline runs. So the order to remove a whole source is: dashboard charts, Gold, Silver, then Delete source. Guests don't see the buttons.
 - New routes: `GET /api/silver/sources/{name}/delete-check`, `POST /api/silver/sources/{name}/delete`, `GET /api/gold/tables/{name}/delete-check`, `POST /api/gold/tables/{name}/delete`.
 
+## Phase 30: project name on first visit
+
+- Each catalog is one project. The first time a signed-in user opens a catalog that has no name yet, DataFlow asks for a project name before showing any page. Guests are never asked, and if the name can't be read the app still opens.
+- The name shows above every page title. **Settings → Project** changes it and adds an optional one-line tagline (guests see it read-only).
+- Stored in `<catalog>.metadata.project_info` (key, value, updated_at), created on first use. Name up to 80 characters, tagline up to 200.
+- New routes: `GET /api/project/info`, `PUT /api/project/info`.
+
+## Phase 31: cross-catalog Gold
+
+- **Several joins:** a Gold table can join up to 5 Silver tables, each from any catalog. Each join matches on a column of the base table or of an earlier join (for example orders → customers on customer_id → regions on city). Older configs with one `join` still open and run; new ones are saved as a `joins` list.
+- **Match ignoring case and spaces** on any join compares `lower(trim(...))` of both keys, so `MUMBAI ` matches `Mumbai`.
+- Tables whose Silver rules are saved but not built yet are listed as "not built yet" instead of being hidden, and **reload the table lists** reads them again after a pipeline run.
+- On the Gold page the base table and the join table each get a **Catalog** box, so a Gold table in catalog b can read Silver tables built in catalog a (and join tables from two different catalogs). It only appears when you can read other catalogs; guests stay in the demo catalog.
+- The saved config keeps `base_catalog` and `join.catalog`; the generated SQL uses full `catalog.silver.table` names, so the existing Gold pipeline runs it unchanged. The job needs read access to the other catalog.
+- **Safe deletes across catalogs:** saving records the reader in `<other catalog>.metadata.external_readers`. Delete Silver rules in that catalog is blocked while a Gold table elsewhere reads the table; changing or deleting the Gold table removes the record. If DataFlow can't write there, the save still works and says so.
+- Lineage shows another catalog's Silver table as its own node with a dotted border and the catalog name.
+- `GET /api/gold/silver-tables?catalog=` lists another catalog's Silver tables (not for guests).
+
+## Phase 32: showcase website
+
+- New page **Showcase site**: builds a static website that explains the project to anyone: agenda, business problem, implementation, how it works, key features, architecture, data ingestion, transformations, data quality, implementation details, phases, project structure, in and out of scope, assumptions, security notes, future improvements, errors faced, dashboards and screenshots.
+- **Fill empty sections from my project** writes a first draft of every empty section from the saved configs (sources, Silver rules and checks, Gold tables). It never overwrites your text.
+- **Diagrams are generated, not stored:** a Mermaid pipeline flow from Lineage and a Mermaid data model (Silver tables with their columns, Gold tables with dimensions and measures, joins as relationships, other catalogs included).
+- **Images:** PNG, JPG or WebP, up to 3 MB each and 12 in total, stored in the landing volume under `_showcase/` (Bronze never reads that folder). Each one is shown under Dashboards, Pipeline or Screenshots.
+- **The site:** one `index.html` with sticky navigation, scroll highlighting, animated counters, light and dark theme, diagram tabs, an expandable errors list and an image lightbox. All text is HTML-escaped. Mermaid loads from the jsDelivr CDN. Building the site stops if any text looks like a token.
+- **Publish:** **Download site (zip)** works with any free static host. **Deploy to Vercel** uploads the files to the user's own Vercel account (file API, then one production deployment) and shows the `name.vercel.app` link. The Vercel token is stored in the Databricks secret scope like the GitHub token and is never returned to the browser. Vercel's Hobby plan is free for personal, non-commercial use; its limits can change.
+- Texts are stored as JSON under the `showcase` key in `metadata.project_info`. Guests can preview and download but can't save, upload or deploy.
+- New routes under `/api/showcase`: `GET`/`PUT` (texts), `GET /drafts`, `POST /images`, `DELETE /images/{id}`, `GET /preview`, `GET /zip`, `GET`/`POST`/`DELETE /vercel`, `POST /deploy`.
+
 ## Future scope
 
 - Alerts in Slack or Teams, and emails for quality drops and manual runs.
@@ -327,7 +359,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 312 backend tests (1 skipped without PyYAML) and 135 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 341 backend tests (1 skipped without PyYAML) and 147 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.

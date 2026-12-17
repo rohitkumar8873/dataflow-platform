@@ -3,7 +3,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.services import dashboard_service, databricks_service, gold_service, silver_service, source_service
+from app.services import (
+    cross_catalog_service, dashboard_service, databricks_service, gold_service, silver_service, source_service,
+)
 from app.services import layer_delete_service as svc
 
 
@@ -14,11 +16,14 @@ def world(monkeypatch):
     monkeypatch.setattr(gold_service, "list_configs", lambda: state["gold"])
 
     def get_config(name):
-        if not any(g["gold_name"] == name for g in state["gold"]):
+        match = [g for g in state["gold"] if g["gold_name"] == name]
+        if not match:
             raise ValueError(f"No Gold table named '{name}' has been saved yet.")
+        return match[0]
     monkeypatch.setattr(gold_service, "get_config", get_config)
     monkeypatch.setattr(dashboard_service, "list_dashboards", lambda: state["dashboards"])
     monkeypatch.setattr(source_service, "_pipeline_busy", lambda: state["busy"])
+    monkeypatch.setattr(cross_catalog_service, "readers_of", lambda source: state.get("readers", {}).get(source, []))
     monkeypatch.setattr(databricks_service, "execute_statement", lambda sql, params=None: state["sql"].append((sql, params)))
     return state
 
@@ -73,3 +78,10 @@ def test_routes(world):
     assert client.post("/api/silver/sources/geo/delete", json={"confirm": "nope"}).status_code == 400
     assert client.post("/api/silver/sources/geo/delete", json={"confirm": "geo"}).status_code == 200
     assert client.get("/api/gold/tables/ghost/delete-check").status_code == 400
+
+
+def test_silver_blocked_by_a_gold_table_in_another_catalog(world):
+    world["readers"] = {"geo": ["b.quakes_by_day"]}
+    check = svc.silver_delete_check("geo")
+    assert check["blockers"] == ["Gold table 'b.quakes_by_day' in another catalog reads it. "
+                                 "Delete it there first (switch catalog at the top)."]

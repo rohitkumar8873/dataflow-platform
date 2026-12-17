@@ -11,6 +11,12 @@ import DeleteConfigPanel from '../components/ui/DeleteConfigPanel'
 import { getRole } from '../services/authToken'
 import { configFromForm, emptyForm, emptyMeasure, formFromConfig } from '../utils/goldRules'
 import { suggestGold } from '../services/aiSuggestService'
+import { useOutletContext } from 'react-router-dom'
+import CatalogPick from '../components/gold/CatalogPick'
+import JoinRows from '../components/gold/JoinRows'
+import TablePick from '../components/gold/TablePick'
+import { fetchCatalogNames } from '../services/catalogList'
+import { getCatalog } from '../services/catalogChoice'
 
 const field = 'w-full rounded border border-gray-300 px-3 py-2 text-sm'
 const card = 'space-y-4 rounded-lg border bg-white p-4'
@@ -45,6 +51,10 @@ export default function GoldPage() {
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [suggestedSql, setSuggestedSql] = useState('')
+  const [catalogs, setCatalogs] = useState([]) // other catalogs a Gold table can read Silver tables from
+  const [otherTables, setOtherTables] = useState({}) // catalog -> its Silver tables, loaded when picked
+  const current = useOutletContext()?.project?.catalog || getCatalog()
+  const isGuest = getRole() === 'guest'
 
   const loadSaved = () => listGoldTables().then(setSaved)
 
@@ -60,7 +70,28 @@ export default function GoldPage() {
       .finally(() => setBusy(''))
   }, [])
 
-  const columnsOf = (name) => tables.find((t) => t.name === name)?.columns.map((c) => c.name) || []
+  // Catalogs you can read, for cross-catalog Gold. Guests stay in the demo catalog.
+  useEffect(() => {
+    if (isGuest) return undefined
+    let active = true
+    fetchCatalogNames()
+      .then((names) => active && setCatalogs(names))
+      .catch(() => {}) // without the list, only this project's catalog is offered
+    return () => {
+      active = false
+    }
+  }, [isGuest])
+
+  // Silver tables of a catalog: '' is this project's, others load once when first picked
+  const tablesIn = (catalog) => (catalog ? otherTables[catalog] || [] : tables)
+  const loadCatalog = (catalog) => {
+    if (!catalog || otherTables[catalog]) return
+    getSilverTables(catalog)
+      .then((list) => setOtherTables((all) => ({ ...all, [catalog]: list })))
+      .catch((e) => setError(`Could not read Silver tables in ${catalog}: ${e.message}`))
+  }
+  const columnsOf = (name, catalog = '') =>
+    tablesIn(catalog).find((t) => t.name === name)?.columns.map((c) => c.name) || []
   // AI suggestion for the chosen base table: fills the form only. Nothing is saved.
   async function suggestWithAi() {
     setBusy('ai')
@@ -80,8 +111,10 @@ export default function GoldPage() {
     }
   }
 
-  const baseColumns = columnsOf(form.base)
-  const joinColumns = form.useJoin ? columnsOf(form.join.source) : []
+  const baseColumns = columnsOf(form.base, form.baseCatalog)
+  const joinColumns = form.joins.flatMap((j) => columnsOf(j.source, j.catalog))
+  const anyOtherCatalog = Boolean(form.baseCatalog || form.joins.some((j) => j.catalog))
+  const crossCatalog = catalogs.some((c) => c !== current) || anyOtherCatalog
   // Every column the Gold table can use (base table first, like the backend)
   const allColumns = [...new Set([...baseColumns, ...joinColumns])].filter((c) => !c.startsWith('_'))
 
@@ -91,7 +124,23 @@ export default function GoldPage() {
     setResult(null)
     setNotice('')
   }
-  const updateJoin = (changes) => update({ join: { ...form.join, ...changes } })
+  // Joins change the columns on offer, so group-by and measures start again
+  const updateJoins = (joins) => {
+    const shapeChanged = joins.length !== form.joins.length || joins.some((j, i) => j.source !== form.joins[i]?.source)
+    update(shapeChanged ? { joins, groupBy: [], measures: [] } : { joins })
+  }
+  // Read the Silver lists again, e.g. after running the pipeline in another catalog
+  const reloadTables = () => {
+    setOtherTables({})
+    getSilverTables()
+      .then(setTables)
+      .catch((e) => setError(e.message))
+    for (const catalog of new Set([form.baseCatalog, ...form.joins.map((j) => j.catalog)].filter(Boolean))) {
+      getSilverTables(catalog)
+        .then((list) => setOtherTables((all) => ({ ...all, [catalog]: list })))
+        .catch((e) => setError(`Could not read Silver tables in ${catalog}: ${e.message}`))
+    }
+  }
 
   const toggleGroupBy = (column) =>
     update({
@@ -101,7 +150,10 @@ export default function GoldPage() {
   const openSaved = (name) => {
     const item = saved.find((s) => s.gold_name === name)
     setError('')
-    update(item ? formFromConfig(item.gold_name, item.config) : emptyForm())
+    const next = item ? formFromConfig(item.gold_name, item.config) : emptyForm()
+    loadCatalog(next.baseCatalog)
+    next.joins.forEach((j) => loadCatalog(j.catalog))
+    update(next)
   }
 
   const run = async (kind) => {
@@ -115,7 +167,8 @@ export default function GoldPage() {
       } else {
         const out = await saveGoldTable(form.name.trim(), config)
         setResult(out.preview)
-        setNotice(`Saved as ${out.target_table}. Click Run pipeline to build it.`)
+        const notes = (out.notes || []).join(' ')
+        setNotice(`Saved as ${out.target_table}. Click Run pipeline to build it.${notes ? ` ${notes}` : ''}`)
         loadSaved()
       }
     } catch (e) {
@@ -189,18 +242,45 @@ export default function GoldPage() {
       <section className={card}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">2. Data</h2>
-          <button type="button" onClick={suggestWithAi} disabled={!form.base || Boolean(busy)} className="rounded-md border border-violet-300 bg-violet-50 px-3 py-2 text-sm font-medium text-violet-700 hover:bg-violet-100 disabled:opacity-50">
+          <button type="button" onClick={suggestWithAi} disabled={!form.base || Boolean(form.baseCatalog) || Boolean(busy)} title={form.baseCatalog ? 'AI suggestions work on this project\'s own Silver tables' : undefined} className="rounded-md border border-violet-300 bg-violet-50 px-3 py-2 text-sm font-medium text-violet-700 hover:bg-violet-100 disabled:opacity-50">
             {busy === 'ai' ? 'Asking the AI…' : '✨ Suggest with AI'}
           </button>
         </div>
-        <Pick
-          id="gold-base"
-          text="Base Silver table"
-          value={form.base}
-          values={tables.map((t) => t.name)}
-          placeholder="Choose a Silver table…"
-          onChange={(base) => update({ base, groupBy: [], measures: [] })}
-        />
+        <div className={crossCatalog ? 'grid gap-4 md:grid-cols-2' : ''}>
+          {crossCatalog && (
+            <CatalogPick
+              id="gold-base-catalog"
+              value={form.baseCatalog}
+              catalogs={catalogs}
+              current={current}
+              onChange={(baseCatalog) => {
+                loadCatalog(baseCatalog)
+                update({ baseCatalog, base: '', groupBy: [], measures: [] })
+              }}
+            />
+          )}
+          <TablePick
+            id="gold-base"
+            text="Base Silver table"
+            value={form.base}
+            tables={tablesIn(form.baseCatalog)}
+            placeholder="Choose a Silver table…"
+            onChange={(base) => update({ base, joins: [], groupBy: [], measures: [] })}
+          />
+        </div>
+        <p className="text-xs text-slate-500">
+          Don&apos;t see a table? Save its Silver rules and run the pipeline in its catalog, then{' '}
+          <button type="button" onClick={reloadTables} className="text-indigo-700 hover:underline">
+            reload the table lists
+          </button>
+          .
+        </p>
+        {anyOtherCatalog && (
+          <p className="rounded bg-sky-50 p-2 text-xs text-sky-800">
+            Cross-catalog: this Gold table reads Silver tables from another catalog. The pipeline needs read access
+            there, and that catalog's Silver table can't be deleted while this Gold table uses it.
+          </p>
+        )}
         {!result?.sql && suggestedSql && (
           <details open className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs">
             <summary className="cursor-pointer font-medium text-slate-700">
@@ -209,49 +289,17 @@ export default function GoldPage() {
             <pre className="mt-2 overflow-x-auto whitespace-pre-wrap text-slate-700">{result?.sql || suggestedSql}</pre>
           </details>
         )}
-        <button
-          type="button"
-          className="text-sm text-indigo-700 hover:underline disabled:opacity-50"
-          disabled={!form.base}
-          onClick={() => update({ useJoin: !form.useJoin, groupBy: [], measures: [] })}
-        >
-          {form.useJoin ? '− Remove join' : '+ Join another Silver table'}
-        </button>
-        {form.useJoin && (
-          <div className="grid gap-4 md:grid-cols-4">
-            <Pick
-              id="gold-join"
-              text="Join table"
-              value={form.join.source}
-              values={tables.map((t) => t.name).filter((n) => n !== form.base)}
-              placeholder="Choose…"
-              onChange={(source) => updateJoin({ source, right_key: '' })}
-            />
-            <Pick
-              id="gold-left-key"
-              text={`Key in ${form.base}`}
-              value={form.join.left_key}
-              values={baseColumns}
-              placeholder="Choose…"
-              onChange={(left_key) => updateJoin({ left_key })}
-            />
-            <Pick
-              id="gold-right-key"
-              text={`Key in ${form.join.source || 'join table'}`}
-              value={form.join.right_key}
-              values={joinColumns}
-              placeholder="Choose…"
-              onChange={(right_key) => updateJoin({ right_key })}
-            />
-            <Pick
-              id="gold-how"
-              text="Join type"
-              value={form.join.how}
-              values={options?.join_types || []}
-              onChange={(how) => updateJoin({ how })}
-            />
-          </div>
-        )}
+        <JoinRows
+          form={form}
+          catalogs={catalogs}
+          current={current}
+          crossCatalog={crossCatalog}
+          tablesIn={tablesIn}
+          columnsOf={columnsOf}
+          loadCatalog={loadCatalog}
+          joinTypes={options?.join_types || ['left', 'inner']}
+          onChange={updateJoins}
+        />
       </section>
 
       {form.base && options && (

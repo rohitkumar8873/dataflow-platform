@@ -91,6 +91,11 @@ export const guideSections = [
         "text": "After signing in you land here. Use it to check that everything is connected before you start."
       },
       {
+        "type": "tip",
+        "label": "First visit:",
+        "text": "The first time you open a catalog, DataFlow asks for a project name, for example Retail sales analytics. It is shown above every page title. Change it, or add a one-line tagline, in Settings under Project."
+      },
+      {
         "type": "shot",
         "img": "overview.jpg",
         "alt": "Overview page with numbered markers",
@@ -763,7 +768,7 @@ export const guideSections = [
           ],
           [
             "Join another Silver table",
-            "Combines two tables, for example orders with customers."
+            "Adds up to 5 joins, for example orders with customers, then customers with regions."
           ],
           [
             "Custom SQL (optional)",
@@ -813,6 +818,46 @@ export const guideSections = [
             "The pipeline state. Use Refresh to update it."
           ]
         ]
+      },
+      {
+        "type": "heading",
+        "text": "Join several tables, from any catalog"
+      },
+      {
+        "type": "text",
+        "text": "Each catalog is its own project. A Gold table here can still read Silver tables that other projects built, for example customers in demo1 and regions in a third catalog. Add one join per table (up to 5); each join can match on a column of the base table or of an earlier join. A table appears in the lists once its Silver rules are saved; until the pipeline has built it, it shows as \"not built yet\" and can't be picked."
+      },
+      {
+        "type": "shot",
+        "img": "gold-catalog.jpg",
+        "alt": "Gold Data section with a base table and two joins from two other catalogs",
+        "items": [
+          [
+            "Catalog (base)",
+            "Leave it on this project, or summarise another catalog's Silver table."
+          ],
+          [
+            "Reload the table lists",
+            "Reads the lists again, for example after you ran the pipeline in another catalog."
+          ],
+          [
+            "Join catalog and table",
+            "Each join picks its own catalog and table. A table can be used once."
+          ],
+          [
+            "Match on a column of",
+            "Which table the key comes from: the base table or an earlier join. Here regions joins on the customers' city."
+          ],
+          [
+            "Join another Silver table",
+            "Adds the next join, up to 5. For more, use Custom SQL."
+          ]
+        ]
+      },
+      {
+        "type": "tip",
+        "label": "Safe deletes:",
+        "text": "The other catalog remembers that this Gold table reads its Silver table, so Delete Silver rules there is blocked until you change or delete this Gold table. Lineage shows that table with a dotted border and its catalog name."
       },
       {
         "type": "tip",
@@ -1143,6 +1188,81 @@ export const guideSections = [
         "type": "tip",
         "label": "Tip:",
         "text": "if a source stops at Bronze, it has no saved Silver rules yet. Open Silver, set the rules and save, and the rest of its path appears."
+      }
+    ]
+  },
+  {
+    "id": "showcase",
+    "nav": "Showcase site",
+    "step": "Step 6e",
+    "title": "Turn the project into a website",
+    "blocks": [
+      {
+        "type": "text",
+        "text": "When the pipeline works, Showcase site builds a website anyone can open: the agenda and business problem, how it works, the pipeline and data model diagrams, dashboards, screenshots, the errors you fixed, scope, security and next steps."
+      },
+      {
+        "type": "shot",
+        "img": "showcase1.jpg",
+        "alt": "Showcase site page with the toolbar and section boxes",
+        "items": [
+          [
+            "Fill empty sections from my project",
+            "Writes a first version of every empty section from your saved sources, Silver rules, checks and Gold tables. Text you already wrote is never replaced."
+          ],
+          [
+            "Save",
+            "Saves the texts and the errors-faced list. It shows Saved when nothing changed."
+          ],
+          [
+            "Preview site",
+            "Builds the site from the saved texts and shows it below, exactly as visitors will see it."
+          ],
+          [
+            "Sections",
+            "Edit freely. Start a line with - for a bullet list. Empty sections are left off the site."
+          ]
+        ]
+      },
+      {
+        "type": "heading",
+        "text": "Add errors, images, then publish"
+      },
+      {
+        "type": "text",
+        "text": "Under Errors faced, add each problem with its cause and fix; the site shows them as an expandable list. Under Images, add dashboard PNGs (use a dashboard's PNG download), pipeline pictures and page screenshots, up to 12 images of 3 MB each. The diagrams are drawn from your saved configs every time, so they never go stale."
+      },
+      {
+        "type": "shot",
+        "img": "showcase2.jpg",
+        "alt": "Publish section with zip download, Vercel deploy and the site preview",
+        "items": [
+          [
+            "Download site (zip)",
+            "index.html and the images. Open it locally, or host the folder anywhere for free."
+          ],
+          [
+            "Vercel project name",
+            "Lowercase letters, numbers and -. The site goes to name.vercel.app when that name is free."
+          ],
+          [
+            "Deploy to Vercel",
+            "Uploads the site to your own Vercel account. The first time, paste a token from Vercel (Account Settings, Tokens) and click Save token."
+          ],
+          [
+            "Live link",
+            "The public address. Deploy again after every change you want online."
+          ],
+          [
+            "Preview",
+            "The site itself: sticky menu, light and dark theme, tabs for the two diagrams, click an image to enlarge it."
+          ]
+        ]
+      },
+      {
+        "type": "tip",
+        "label": "Cost and safety:",
+        "text": "Vercel's Hobby plan is free for personal, non-commercial use, and free-tier limits can change. The token is kept in your Databricks secret scope and is never shown again; Remove token deletes it. Guests can preview and download, but can't save or deploy."
       }
     ]
   },

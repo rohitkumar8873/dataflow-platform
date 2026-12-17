@@ -6,7 +6,9 @@ const SAVE = { timeout: 300000 }
 
 export const getGoldOptions = () => apiClient.get('/api/gold/options').then((r) => r.data)
 
-export const getSilverTables = () => apiClient.get('/api/gold/silver-tables', SLOW).then((r) => r.data)
+// Silver tables of this project's catalog, or of another catalog you can read (cross-catalog Gold)
+export const getSilverTables = (catalog = '') =>
+  apiClient.get('/api/gold/silver-tables', { ...SLOW, params: catalog ? { catalog } : {} }).then((r) => r.data)
 
 export const listGoldTables = () => apiClient.get('/api/gold/tables', SLOW).then((r) => r.data)
 

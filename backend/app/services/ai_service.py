@@ -25,7 +25,7 @@ def schema_context() -> str:
     # Gold tables are pre-aggregated: tell the model each table's grain (its group-by columns)
     grain = {g["gold_name"]: g["config"].get("group_by", []) for g in gold_service.list_configs()}
     layers = [
-        (s.databricks_silver_schema, gold_service.silver_tables()),
+        (s.databricks_silver_schema, [t for t in gold_service.silver_tables() if t.get("built", True)]),
         (s.databricks_gold_schema, dashboard_service.gold_tables()),
     ]
     lines = []

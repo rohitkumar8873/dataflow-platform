@@ -4,7 +4,9 @@ Only the config row goes; the pipeline drops the table itself on its next run, b
 Anything built on top blocks the delete (a Gold table on a Silver source, a dashboard chart on a Gold table),
 as does a running pipeline.
 """
-from app.services import dashboard_service, databricks_service, gold_service, silver_service, source_service
+from app.services import (
+    cross_catalog_service, dashboard_service, databricks_service, gold_service, silver_service, source_service,
+)
 from app.services.databricks_service import quote_identifier
 
 
@@ -26,8 +28,7 @@ def _busy(blockers: list[str]) -> list[str]:
 
 def gold_built_on(source: str) -> list[str]:
     return [g["gold_name"] for g in gold_service.list_configs()
-            if (g.get("config") or {}).get("base") == source
-            or ((g.get("config") or {}).get("join") or {}).get("source") == source]
+            if source in gold_service.local_sources(g.get("config") or {})]
 
 
 def silver_delete_check(source_name: str) -> dict:
@@ -37,6 +38,8 @@ def silver_delete_check(source_name: str) -> dict:
     if not saved:
         raise ValueError(f"'{source}' has no saved Silver rules.")
     blockers = [f"Gold table '{g}' is built from it. Delete it on the Gold page first." for g in gold_built_on(source)]
+    blockers += [f"Gold table '{r}' in another catalog reads it. Delete it there first (switch catalog at the top)."
+                 for r in cross_catalog_service.readers_of(source)]
     return {"source_name": source, "silver_table": silver_service.silver_table(source),
             "quarantine_table": silver_service.quarantine_table(source), "blockers": _busy(blockers)}
 
@@ -66,6 +69,8 @@ def delete_gold(gold_name: str, confirm: str) -> dict:
     _confirmed(confirm, check["gold_name"])
     if check["blockers"]:
         raise ValueError(" ".join(check["blockers"]))
+    config = gold_service.get_config(check["gold_name"]).get("config")
     databricks_service.execute_statement(
         f"DELETE FROM {gold_service.gold_config_table()} WHERE gold_name = :name", {"name": check["gold_name"]})
+    cross_catalog_service.sync(check["gold_name"], config, None)  # other catalogs no longer wait for it
     return {**check, "deleted": True, "note": f"{check['gold_table']} is removed the next time the pipeline runs."}

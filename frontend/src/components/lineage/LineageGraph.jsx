@@ -57,7 +57,7 @@ export default function LineageGraph({ layout, active, selectedId, searchHits, z
             onClick={() => onSelect(n.id)}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onSelect(n.id))}
           >
-            <title>{`${info.label}: ${n.name}`}</title>
+            <title>{`${info.label}: ${n.name}${n.details?.external ? ' (from another catalog)' : ''}`}</title>
             <rect
               width={SIZE.nodeWidth}
               height={SIZE.nodeHeight}
@@ -65,7 +65,7 @@ export default function LineageGraph({ layout, active, selectedId, searchHits, z
               fill={info.fill}
               stroke={selected || hit ? '#4f46e5' : info.color}
               strokeWidth={selected ? 3 : hit ? 2.5 : 1.5}
-              strokeDasharray={disabled ? '5 4' : undefined}
+              strokeDasharray={disabled ? '5 4' : n.details?.external ? '2 3' : undefined}
             />
             <circle cx={16} cy={SIZE.nodeHeight / 2} r={5} fill={info.color} />
             <text x={30} y={20} className="text-[13px] font-medium" fill="#0f172a">
@@ -85,6 +85,7 @@ function subtitle(n) {
   const d = n.details ?? {}
   if (n.layer === 'source') return `${d.kind === 'api' ? 'API' : 'file'} · ${d.file_count ?? 0} upload(s)`
   if (n.layer === 'bronze') return `${d.file_format ?? '?'}${d.enabled === false ? ' · disabled' : ''}`
+  if (n.layer === 'silver' && d.external) return `other catalog: ${d.catalog}`
   if (n.layer === 'silver') return d.checks !== undefined ? `${d.checks} check(s)` : 'no rules saved'
   if (n.layer === 'gold') return d.sql ? (d.custom_sql ? 'custom SQL' : 'form rules') : 'not saved'
   if (n.layer === 'dashboard') return `${(d.charts ?? []).length} chart(s)`

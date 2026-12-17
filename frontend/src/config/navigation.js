@@ -15,6 +15,7 @@ import {
   Network,
   ShieldCheck,
   Bell,
+  Globe,
 } from 'lucide-react'
 
 // Single source of truth for every module in the app.
@@ -46,6 +47,8 @@ export const navigationItems = [
     description: 'Failed runs, schedule problems and quality checks that got worse, in one list.' },
   { path: '/lineage', label: 'Data Lineage', icon: Network, phase: 16,
     description: 'Interactive map of how each source flows through Bronze, Silver and Gold into dashboards.' },
+  { path: '/showcase', label: 'Showcase site', icon: Globe, phase: 32,
+    description: 'A website about this project, built from its metadata, to download or deploy to your Vercel account.' },
   { path: '/settings', label: 'Settings', icon: Settings, phase: 3,
     description: 'Databricks connection, catalogs, schemas and app preferences.' },
   { path: '/guide', label: 'How to use', icon: BookOpen, phase: 13,

@@ -83,7 +83,7 @@ def _blockers(name: str) -> list[str]:
         found.append(f"Silver rules for '{name}'. Delete them on the Silver page first.")
     for g in gold_service.list_configs():
         cfg = g.get("config") or {}
-        if cfg.get("base") == name or (cfg.get("join") or {}).get("source") == name:
+        if name in gold_service.local_sources(cfg):
             found.append(f"Gold table '{g['gold_name']}' is built from '{name}'. Delete it on the Gold page first.")
     return found
 

@@ -47,8 +47,14 @@ def silver_sources_in_sql(sql: str | None) -> set[str]:
         tree = sqlglot.parse_one(sql, read=DIALECT)
     except Exception:  # noqa: BLE001 - lineage is best effort; a bad query just shows no edge
         return set()
-    schema = get_settings().databricks_silver_schema.lower()
-    return {t.name.lower() for t in tree.find_all(exp.Table) if t.db and t.db.lower() == schema}
+    s = get_settings()
+    schema, here = s.databricks_silver_schema.lower(), s.databricks_catalog.lower()
+    out = set()
+    for t in tree.find_all(exp.Table):
+        if t.db and t.db.lower() == schema:
+            catalog = (t.catalog or "").lower()
+            out.add(t.name.lower() if catalog in ("", here) else f"{catalog}.{t.name.lower()}")
+    return out
 
 
 def gold_inputs(config: dict) -> set[str]:
@@ -56,9 +62,12 @@ def gold_inputs(config: dict) -> set[str]:
     names = set()
     if config.get("base"):
         names.add(str(config["base"]).lower())
-    join = config.get("join") or {}
-    if join.get("source"):
-        names.add(str(join["source"]).lower())
+    if config.get("base_catalog"):  # another catalog's Silver table: "catalog.source"
+        names = {f"{config['base_catalog']}.{n}" for n in names}
+    for join in gold_service.joins_of(config):
+        if join.get("source"):
+            source = str(join["source"]).lower()
+            names.add(f"{join['catalog']}.{source}" if join.get("catalog") else source)
     return names | silver_sources_in_sql(config.get("sql"))
 
 
@@ -111,7 +120,13 @@ def build_lineage() -> dict:
         gold = add("gold", name, table=row.get("target_table") or gold_service.gold_table(name),
                    sql=config.get("sql"), custom_sql=bool(config.get("custom_sql")))
         for source in sorted(gold_inputs(config)):
-            edges.add((add("silver", source), gold))
+            if "." in source:  # Silver table from another catalog: its own node, marked external
+                catalog, name_in = source.split(".", 1)
+                node = add("silver", source, table=gold_service.silver_table_in(name_in, catalog),
+                           catalog=catalog, external=True)
+            else:
+                node = add("silver", source)
+            edges.add((node, gold))
 
     for board in _safe("Dashboards", dashboard_service.list_dashboards, warnings):
         name = board["dashboard_name"]

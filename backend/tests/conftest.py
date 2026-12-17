@@ -8,6 +8,8 @@ SILVER = {
     "orders": {"order_id": "int", "customer_id": "int", "category": "string", "quantity": "int",
                "total_amount": "decimal(29,2)", "status": "string"},
     "customers": {"customer_id": "int", "name": "string", "city": "string"},
+    "crm.customers": {"customer_id": "int", "segment": "string"},  # Silver table in another catalog, crm
+    "erp.regions": {"city": "string", "region": "string"},  # a third catalog, for chained joins
 }
 GOLD = {
     "sales_by_city": {"city": "string", "category": "string", "order_count": "bigint",
@@ -16,7 +18,8 @@ GOLD = {
 
 
 def _lookup(tables: dict, kind: str):
-    def columns(name: str) -> dict[str, str]:
+    def columns(name: str, catalog: str | None = None) -> dict[str, str]:
+        name = f"{catalog}.{name}" if catalog else name
         if name not in tables:
             raise ValueError(f"{kind} table '{name}' doesn't exist yet.")
         return tables[name]

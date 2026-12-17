@@ -1,0 +1,49 @@
+import apiClient from './apiClient'
+
+// The showcase website: texts, images, preview, zip and Vercel deploy. The Vercel token is sent once to the
+// backend, which keeps it in the Databricks secret scope; it is never read back.
+const SLOW = { timeout: 120000 }
+
+export const getShowcase = () => apiClient.get('/api/showcase', SLOW).then((r) => r.data)
+
+export const saveShowcase = (sections, errors) =>
+  apiClient.put('/api/showcase', { sections, errors }, SLOW).then((r) => r.data)
+
+export const getDrafts = () => apiClient.get('/api/showcase/drafts', SLOW).then((r) => r.data)
+
+export const getPreview = () => apiClient.get('/api/showcase/preview', SLOW).then((r) => r.data.html)
+
+export function uploadImage(file, kind, caption) {
+  const body = new FormData()
+  body.append('file', file)
+  body.append('kind', kind)
+  body.append('caption', caption)
+  // multipart with the browser's boundary (never send FormData as JSON)
+  return apiClient
+    .post('/api/showcase/images', body, { ...SLOW, headers: { 'Content-Type': 'multipart/form-data' } })
+    .then((r) => r.data)
+}
+
+export const deleteImage = (id) => apiClient.delete(`/api/showcase/images/${encodeURIComponent(id)}`).then((r) => r.data)
+
+export const getVercelStatus = () => apiClient.get('/api/showcase/vercel').then((r) => r.data)
+
+export const connectVercel = (token, project) =>
+  apiClient.post('/api/showcase/vercel', { token, project }, SLOW).then((r) => r.data)
+
+export const disconnectVercel = () => apiClient.delete('/api/showcase/vercel').then((r) => r.data)
+
+export const deploySite = (project) =>
+  apiClient.post('/api/showcase/deploy', { project }, { timeout: 240000 }).then((r) => r.data)
+
+// The site as a zip (index.html + img/), to host anywhere without Vercel
+export async function downloadSiteZip() {
+  const response = await apiClient.get('/api/showcase/zip', { responseType: 'blob', timeout: 120000 })
+  const match = /filename="([^"]+)"/.exec(response.headers?.['content-disposition'] || '')
+  const url = URL.createObjectURL(response.data)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = match ? match[1] : 'project-showcase.zip'
+  link.click()
+  URL.revokeObjectURL(url)
+}

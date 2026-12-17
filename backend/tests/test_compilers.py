@@ -33,8 +33,8 @@ def test_gold_join_takes_columns_from_the_joined_table(fake_silver):
     )
     sql = compile_config(config)["sql"]
     assert " LEFT JOIN " in sql
-    assert f"b.{q('customer_id')} = j.{q('customer_id')}" in sql
-    assert f"GROUP BY j.{q('city')}" in sql
+    assert f"b.{q('customer_id')} = j1.{q('customer_id')}" in sql
+    assert f"GROUP BY j1.{q('city')}" in sql
 
 
 def test_gold_unknown_column_is_refused(fake_silver):
