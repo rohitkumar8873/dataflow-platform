@@ -22,7 +22,7 @@ DataFlow is for analysts and data engineers who need a new dataset cleaned, mode
 - **Ask questions in plain English.** The AI writes SQL, the backend checks it is read-only, runs it, and shows the SQL.
 - **Run it on a schedule and watch it:** pipeline monitoring, data quality history, lineage, alerts and failure emails.
 - **Show the project:** a generated website with diagrams, live dashboards and an "Ask the data" box, deployed to your own Vercel account.
-- **AI Pipeline Builder:** one file becomes Bronze, Silver, Gold and a dashboard from one AI plan and one click.
+- **AI Pipeline Builder:** one file, or several related files at once, become Bronze, Silver, Gold and a dashboard from one AI plan and one click.
 
 ## How to use DataFlow
 
@@ -31,13 +31,13 @@ The same steps, with screenshots, are in the app at `/guide`.
 1. **Sign in.** Use the admin password for full access, **Explore as guest (read-only)** to look around, or **Connect your own Databricks** to run everything on your own free workspace.
 2. **Set up the workspace (once).** **Settings → Workspace setup** creates the catalog, the `landing`, `bronze`, `silver`, `gold` and `metadata` schemas, the landing volume and the metadata tables, and deploys the pipeline. Give the project a name when asked.
 3. **Bring in data**, one of three ways:
-   - **File:** **File Upload** → choose a source name and a file → check the preview and the data profile → **Upload file**.
+   - **File:** **File Upload** → drop one or more files → check each source name, the preview and the data profile → **Upload**.
    - **API:** **Data Sources → Add data from an API** → paste an HTTPS URL → **Find records with AI** → **Run in Databricks**. Save it for scheduled refresh if you want it kept up to date.
    - **Database:** **Data Sources → Add data from a database** → enter the connection → **Connect and list tables** → pick a table → **Save and pull now**.
 4. **Bronze.** **Bronze Layer** → register the source → **Run pipeline**. The raw table appears with audit columns.
 5. **Silver.** **Silver Layer** → add rules, keys and checks (or **Use file profile** / **✨ Suggest with AI**) → **Dry run** → **Save** → run the pipeline.
 6. **Gold.** **Gold Layer** → group-by columns, measures, filters and joins → **Dry run** → **Save** → run the pipeline.
-7. **Use the data.** Build charts in **Dashboard Builder**, ask questions in **AI Data Assistant**, or embed Databricks dashboards in **BI Dashboards**. Or skip steps 4 to 7: **AI Pipeline Builder** does them from one file.
+7. **Use the data.** Build charts in **Dashboard Builder**, ask questions in **AI Data Assistant**, or embed Databricks dashboards in **BI Dashboards**. Or skip steps 4 to 7: **AI Pipeline Builder** does them from one file or several.
 8. **Keep it running.** **Pipeline Monitoring → Schedule** runs the pipeline every few hours, daily or weekly. **Data Quality**, **Data Lineage** and **Alerts** show what changed and what broke.
 9. **Share it.** Share a dashboard link, **Settings → Export** or **Push to GitHub**, and publish the **Showcase site** to Vercel.
 
@@ -120,7 +120,7 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - An HTTPS API source connector with keys in Databricks secrets.
 - Database connectors (PostgreSQL, MySQL, MariaDB, SQL Server): read-only pulls of a table into the landing volume and Bronze, by hand or on a schedule, with logins in Databricks secrets.
 - Databricks Asset Bundle and full project export, push to GitHub, and CD with GitHub Actions.
-- AI Pipeline Builder: one file (CSV, Excel, JSON or Parquet) becomes Bronze, Silver, Gold and a dashboard from one AI plan and one Build click.
+- AI Pipeline Builder: one or more files (CSV, Excel, JSON or Parquet) become Bronze, Silver, Gold and a dashboard from one AI plan and one Build click.
 
 ### Out of scope (current version)
 - Full multi-user accounts with saved per-user permissions (today there are admin, guest and connect-your-own-workspace logins).
@@ -177,6 +177,7 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 | 37 | Live dashboards on the showcase site |
 | 38 | Databricks AI/BI dashboards, live in the app and on the site |
 | 39 | Database connectors: PostgreSQL, MySQL, MariaDB, SQL Server |
+| 41 | Several files at once on File Upload and the AI Pipeline Builder |
 
 Each phase below ends with **How to use** (what to click) and **How to connect** (what it needs, and where the secret goes). There is no Phase 36.
 
@@ -609,6 +610,17 @@ ALTER ROLE db_datareader ADD MEMBER dataflow_reader;
 **How to use:** **Data Sources → Add data from a database**: type, host, port, database, user, password → **Connect and list tables** → pick a table → **New rows by** and **Refresh** → **Save and pull now**. Manage it on the **Database sources** card.
 
 **How to connect:** Create a read-only login (SQL above). The host must be public; allow [Render's outbound IPs](https://render.com/docs/outbound-ip-addresses) if your database has an IP allowlist. For hourly pulls set `CRON_SECRET` on Render and `DATAFLOW_API_URL` plus `DATAFLOW_CRON_SECRET` in GitHub → Settings → Secrets and variables → Actions.
+
+## Phase 41: several files at once
+
+- **File Upload** takes up to 20 files in one go (drop them, or pick several in the file browser, and add more later). Each file gets a row with its own source name, filled in from the file name without a date at the end (`orders_2026-12-16.csv` → `orders`), its status and a **Preview** button that shows its first rows and data profile. **Upload N files** sends them one after another to the same `POST /api/uploads` route as before, so one failure doesn't stop the rest and **Upload file** retries only what failed. Files that share a source name land in one source; the page warns when their columns differ.
+- **AI Pipeline Builder** takes up to 10 files. Files with the same source name are one source (same columns and type, checked before the AI is asked); each other name is a new source. The AI plans Silver rules for every source and one Gold table that starts from one of them and may join the others (up to 5 joins, the same joins as the Gold page). Each join is checked: the joined table must be one of the new sources and both keys must be Silver columns, or the AI is asked once more. The plan card shows one Silver section per source and the joins under Gold; Silver edits that would remove a join key are refused.
+- Build lands each source (all its files) and registers it, runs the pipeline once for Bronze, saves every source's Silver rules and runs once more, then Gold and the dashboard. A retry of the first step skips the sources already stored.
+- Routes: `POST /api/builder/plan` and `POST /api/builder/land` now take the `file` field repeated (and `source_name` repeated for the plan, one per file). One file works as before. The plan answer adds `sources` (files and preview per source) and `plan.extra_sources` (the sources other than the Gold base).
+
+**How to use:** **File Upload**: drop several files (for example `orders_2026-12-16.csv` and `payments_2026-12-16.csv`), check each source name, then **Upload N files**. **AI Pipeline Builder**: drop related files (for example `sample_data/customers.csv` and `sample_data/products.csv` with an orders file), keep or change the source names, type a goal such as "revenue by category", **Make a plan**, check each source's rules and the joins, then **Build pipeline and dashboard**.
+
+**How to connect:** Nothing new.
 
 ## Future scope
 

@@ -93,3 +93,78 @@ def test_unreadable_excel_is_a_clear_400(monkeypatch):
     response = client.post("/api/builder/land", data={"source_name": "sales"},
                            files={"file": ("sales.xlsx", b"not a real workbook", "application/octet-stream")})
     assert response.status_code == 400 and "Could not read the file as XLSX" in response.json()["detail"]
+
+
+# ---------- Phase 41: several files at once ----------
+ORDERS_A = b"order_id,customer_id,amount\nO1,C1,10\nO2,C2,20\n"
+ORDERS_B = b"order_id,customer_id,amount\nO3,C1,5\n"
+CUSTOMERS = b"customer_id,city\nC1,Pune\nC2,Delhi\n"
+
+
+def test_plan_groups_files_by_source_name(monkeypatch):
+    seen = {}
+
+    def fake_multi(previews, instruction):
+        seen.update(names=list(previews), columns={n: [c["name"] for c in p["columns"]] for n, p in previews.items()})
+        return {"source_name": "orders", "gold_name": "orders_x"}
+    monkeypatch.setattr(builder, "source_in_use", lambda name: False)
+    monkeypatch.setattr(ai_plan_service, "make_multi_plan", fake_multi)
+    monkeypatch.setattr(upload_service, "save_upload", never_called)
+
+    files = [("file", ("orders_a.csv", ORDERS_A, "text/csv")), ("file", ("customers.csv", CUSTOMERS, "text/csv")),
+             ("file", ("orders_b.csv", ORDERS_B, "text/csv"))]
+    response = client.post("/api/builder/plan", files=files,
+                           data={"source_name": ["Orders", "customers", "orders"], "instruction": "revenue by city"})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert seen["names"] == ["orders", "customers"]
+    assert seen["columns"]["customers"] == ["customer_id", "city"]
+    assert [s["files"] for s in body["sources"]] == [["orders_a.csv", "orders_b.csv"], ["customers.csv"]]
+    assert body["preview"]["columns"][0]["name"] == "order_id"  # the Gold base's preview
+
+
+def test_plan_refuses_one_source_with_different_columns(monkeypatch):
+    monkeypatch.setattr(builder, "source_in_use", lambda name: False)
+    monkeypatch.setattr(ai_plan_service, "make_multi_plan", never_called)
+    files = [("file", ("orders.csv", ORDERS_A, "text/csv")), ("file", ("customers.csv", CUSTOMERS, "text/csv"))]
+    response = client.post("/api/builder/plan", files=files, data={"source_name": ["orders", "orders"]})
+    assert response.status_code == 400 and "customers.csv has other columns" in response.json()["detail"]
+
+
+def test_plan_needs_one_name_per_file_and_new_names(monkeypatch):
+    monkeypatch.setattr(ai_plan_service, "make_multi_plan", never_called)
+    monkeypatch.setattr(builder, "source_in_use", lambda name: name == "customers")
+    files = [("file", ("a.csv", ORDERS_A, "text/csv")), ("file", ("b.csv", CUSTOMERS, "text/csv")),
+             ("file", ("c.csv", CUSTOMERS, "text/csv"))]
+    response = client.post("/api/builder/plan", files=files, data={"source_name": ["orders", "people"]})
+    assert response.status_code == 400 and "one source name per file" in response.json()["detail"]
+    response = client.post("/api/builder/plan", files=files[:2], data={"source_name": ["orders", "customers"]})
+    assert response.status_code == 400 and "'customers' already exists" in response.json()["detail"]
+
+
+def test_plan_refuses_too_many_files(monkeypatch):
+    monkeypatch.setattr(builder, "source_in_use", lambda name: False)
+    files = [("file", (f"f{i}.csv", CUSTOMERS, "text/csv")) for i in range(builder.MAX_FILES + 1)]
+    response = client.post("/api/builder/plan", files=files, data={"source_name": ["s"]})
+    assert response.status_code == 400 and "at most 10 files" in response.json()["detail"]
+
+
+def test_land_stores_every_file_of_a_source_and_registers_once(monkeypatch):
+    stored, registered = [], []
+    monkeypatch.setattr(builder, "source_in_use", lambda name: False)
+    monkeypatch.setattr(upload_service, "save_upload",
+                        lambda raw, filename, name: stored.append((filename, name)) or {"stored_path": filename})
+    monkeypatch.setattr(bronze_service, "register_source", lambda name: registered.append(name) or {"source_name": name})
+    files = [("file", ("orders_a.csv", ORDERS_A, "text/csv")), ("file", ("orders_b.csv", ORDERS_B, "text/csv"))]
+    response = client.post("/api/builder/land", files=files, data={"source_name": "orders"})
+    assert response.status_code == 201, response.text
+    assert stored == [("orders_a.csv", "orders"), ("orders_b.csv", "orders")] and registered == ["orders"]
+    assert [u["stored_path"] for u in response.json()["uploads"]] == ["orders_a.csv", "orders_b.csv"]
+
+
+def test_land_refuses_two_files_with_the_same_name(monkeypatch):
+    monkeypatch.setattr(builder, "source_in_use", lambda name: False)
+    monkeypatch.setattr(upload_service, "save_upload", never_called)
+    files = [("file", ("orders.csv", ORDERS_A, "text/csv")), ("file", ("orders.csv", ORDERS_B, "text/csv"))]
+    response = client.post("/api/builder/land", files=files, data={"source_name": "orders"})
+    assert response.status_code == 400 and "same name" in response.json()["detail"]

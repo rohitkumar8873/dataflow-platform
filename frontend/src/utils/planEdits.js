@@ -23,10 +23,34 @@ export function renameGold(plan, suffix) {
   return { ...plan, gold_name: name, charts: plan.charts.map((c) => ({ ...c, table: name })) }
 }
 
-// Remove item `index` from plan.silver[key] (columns, derived_columns or expectations)
-export function removeSilverItem(plan, key, index) {
-  const items = plan.silver[key].filter((_, i) => i !== index)
-  return { ...plan, silver: { ...plan.silver, [key]: items } }
+// ---------- Several sources (Phase 41) ----------
+// A plan for several files: the top-level source_name, bronze_columns and silver are the Gold base source, and
+// extra_sources holds the others ([{ source_name, bronze_columns, silver }]). Source 0 is the base, n the n-th extra.
+
+export const planSources = (plan) => [
+  { source_name: plan.source_name, bronze_columns: plan.bronze_columns, silver: plan.silver },
+  ...(plan.extra_sources ?? []),
+]
+
+export const silverOf = (plan, sourceIndex = 0) => planSources(plan)[sourceIndex].silver
+
+function withSilver(plan, sourceIndex, silver) {
+  if (sourceIndex === 0) return { ...plan, silver }
+  const extra = plan.extra_sources.map((s, i) => (i === sourceIndex - 1 ? { ...s, silver } : s))
+  return { ...plan, extra_sources: extra }
+}
+
+// Remove item `index` from the source's silver[key] (columns, derived_columns or expectations)
+export function removeSilverItem(plan, key, index, sourceIndex = 0) {
+  const silver = silverOf(plan, sourceIndex)
+  return withSilver(plan, sourceIndex, { ...silver, [key]: silver[key].filter((_, i) => i !== index) })
+}
+
+// The joins of the Gold table, as text: "orders.customer_id = customers.customer_id"
+export function describeJoins(plan) {
+  const joins = plan.gold.joins ?? []
+  const tables = [plan.gold.base, ...joins.map((j) => j.source)]
+  return joins.map((j) => `${j.how || 'left'} join ${j.source} on ${tables[j.left_table ?? 0]}.${j.left_key} = ${j.source}.${j.right_key}`)
 }
 
 // A chart whose dimension was removed becomes a KPI (one total) instead of disappearing
@@ -91,28 +115,52 @@ export function planProblem(plan) {
 export const AUDIT_COLUMNS = ['_source_file', '_file_modified_at', '_ingested_at'] // added by the Bronze pipeline
 
 // Bronze columns with types for the Silver rule table: cleaned file columns (from the preview) + audit columns
-export function bronzeColumnsFor(plan, preview) {
+export function bronzeColumnsFor(plan, preview, sourceIndex = 0) {
   const types = Object.fromEntries(preview.columns.map((c) => [clean(c.name) || 'column', c.type]))
-  return plan.bronze_columns.map((name) => ({ name, type: types[name] || 'audit' }))
+  return planSources(plan)[sourceIndex].bronze_columns.map((name) => ({ name, type: types[name] || 'audit' }))
 }
 
-// Columns the Silver table will have (after drops, renames and derived columns), audit columns left out
-export function silverOutputColumns(plan) {
-  const rules = Object.fromEntries(plan.silver.columns.map((r) => [r.name, r]))
+// Columns a source's Silver table will have (after drops, renames and derived columns), audit columns left out
+export function silverOutputColumns(plan, sourceIndex = 0) {
+  const { bronze_columns: bronze, silver } = planSources(plan)[sourceIndex]
+  const rules = Object.fromEntries(silver.columns.map((r) => [r.name, r]))
   const out = []
-  for (const name of plan.bronze_columns) {
+  for (const name of bronze) {
     const rule = rules[name]
     if (rule?.drop) continue
     out.push(rule?.rename_to || name)
   }
-  const all = [...out, ...plan.silver.derived_columns.map((d) => d.name)]
+  const all = [...out, ...silver.derived_columns.map((d) => d.name)]
   return all.filter((c) => !AUDIT_COLUMNS.includes(c))
 }
 
+// Columns the Gold table can group by and measure: the base source's, then each joined source's
+export function goldColumns(plan) {
+  const sources = planSources(plan)
+  const indexOf = (name) => sources.findIndex((s) => s.source_name === name)
+  const tables = [0, ...(plan.gold.joins ?? []).map((j) => indexOf(j.source)).filter((i) => i > 0)]
+  return [...new Set(tables.flatMap((i) => silverOutputColumns(plan, i)))]
+}
+
+// A join key this source's Silver rules removed, or null
+function missingJoinKey(plan, sourceIndex) {
+  const name = planSources(plan)[sourceIndex].source_name
+  const out = silverOutputColumns(plan, sourceIndex)
+  const joins = plan.gold.joins ?? []
+  const tables = [plan.gold.base, ...joins.map((j) => j.source)]
+  for (const j of joins) {
+    if (tables[j.left_table ?? 0] === name && !out.includes(j.left_key)) return j.left_key
+    if (j.source === name && !out.includes(j.right_key)) return j.right_key
+  }
+  return null
+}
+
 // After Silver changes, keep only the Gold parts that still point to a Silver column
-export function applySilver(plan, silver) {
-  const next = { ...plan, silver }
-  const usable = silverOutputColumns(next)
+export function applySilver(plan, silver, sourceIndex = 0) {
+  const next = withSilver(plan, sourceIndex, silver)
+  const key = missingJoinKey(next, sourceIndex)
+  if (key) throw new Error(`The Gold table joins on ${key}. Keep that column (same name) in these Silver rules.`)
+  const usable = goldColumns(next)
   const groupBy = plan.gold.group_by.filter((c) => usable.includes(c))
   const measures = plan.gold.measures.filter((m) => usable.includes(m.column))
   if (measures.length === 0) {

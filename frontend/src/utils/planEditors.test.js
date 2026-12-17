@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { applyCharts, applyGold, applySilver, bronzeColumnsFor, newChartRow, silverOutputColumns } from './planEdits'
+import {
+  applyCharts,
+  applyGold,
+  applySilver,
+  bronzeColumnsFor,
+  describeJoins,
+  goldColumns,
+  newChartRow,
+  removeSilverItem,
+  silverOutputColumns,
+} from './planEdits'
 
 const plan = {
   source_name: 'sales',
@@ -50,5 +60,43 @@ describe('plan editors', () => {
     expect(next.charts[0]).toMatchObject({ table: 'sales_by_city', dimension: 'city', metric: 'revenue', type: 'bar' })
     expect(next.charts[1].dimension).toBeNull()
     expect(() => applyCharts(plan, [{ ...newChartRow(plan) }])).toThrow('Chart 1 needs a title')
+  })
+})
+
+describe('plans for several sources', () => {
+  const silver = (columns = []) => ({ primary_keys: [], columns, derived_columns: [], expectations: [], row_filter: null })
+  const plan = {
+    source_name: 'orders',
+    bronze_columns: ['order_id', 'customer_id', 'amount', '_ingested_at'],
+    silver: silver(),
+    extra_sources: [{ source_name: 'customers', bronze_columns: ['customer_id', 'city'], silver: silver() }],
+    gold_name: 'orders_revenue_by_city',
+    gold: {
+      base: 'orders',
+      joins: [{ source: 'customers', left_key: 'customer_id', right_key: 'customer_id', how: 'left', left_table: 0 }],
+      group_by: ['city'],
+      measures: [{ name: 'revenue', func: 'sum', column: 'amount' }],
+    },
+    charts: [{ title: 'Revenue', type: 'bar', table: 'orders_revenue_by_city', dimension: 'city', metric: 'revenue' }],
+  }
+
+  it('Gold can use the columns of the base and the joined sources', () => {
+    expect(goldColumns(plan)).toEqual(['order_id', 'customer_id', 'amount', 'city'])
+    expect(goldColumns({ ...plan, gold: { ...plan.gold, joins: [] } })).toEqual(['order_id', 'customer_id', 'amount'])
+    expect(describeJoins(plan)).toEqual(['left join customers on orders.customer_id = customers.customer_id'])
+  })
+
+  it('edits the right source', () => {
+    const renamed = applySilver(plan, silver([{ name: 'city', rename_to: 'town' }]), 1)
+    expect(renamed.extra_sources[0].silver.columns[0].rename_to).toBe('town')
+    expect(renamed.silver).toBe(plan.silver)
+    expect(renamed.gold.group_by).toEqual([]) // city is gone, so its chart became a KPI
+    expect(renamed.charts[0].type).toBe('kpi')
+    expect(removeSilverItem(renamed, 'columns', 0, 1).extra_sources[0].silver.columns).toEqual([])
+  })
+
+  it('refuses Silver rules that drop a join key', () => {
+    expect(() => applySilver(plan, silver([{ name: 'customer_id', drop: true }]), 1)).toThrow('joins on customer_id')
+    expect(() => applySilver(plan, silver([{ name: 'customer_id', rename_to: 'cid' }]), 0)).toThrow('joins on customer_id')
   })
 })

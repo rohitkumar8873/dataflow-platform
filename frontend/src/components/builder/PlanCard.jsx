@@ -4,8 +4,10 @@ import { ChartsEditor, GoldEditor, SilverEditor } from './PlanEditors'
 import { Choice, Dropdown, TextField } from '../ui/FormControls'
 import {
   chartTypesFor,
+  describeJoins,
   describeRule,
   goldSuffix,
+  planSources,
   removeChart,
   removeGroupBy,
   removeMeasure,
@@ -55,10 +57,53 @@ function Section({ title, hint, onEdit, children }) {
 // full editors (the same rule controls as the Silver, Gold and Dashboard pages). The save routes check
 // everything again against the real tables during Build.
 // `options` = { silver, gold, charts } from the backend's /options routes; the editors need them.
-export default function PlanCard({ plan, onChange, locked = false, bronzeColumns = [], options = null }) {
-  const { silver, gold, charts } = plan
+// One source's Silver rules, each with a quick remove
+function SilverSummary({ silver, locked, onRemove }) {
+  return (
+    <>
+      {silver.primary_keys.length > 0 && (
+        <p className="text-xs text-slate-600">
+          Primary key: <span className="font-mono">{silver.primary_keys.join(', ')}</span> (latest row per key is kept)
+        </p>
+      )}
+      <ul className="space-y-1">
+        {silver.columns.map((rule, i) => (
+          <Row key={`c-${rule.name}`} label={`Remove rule for ${rule.name}`} locked={locked}
+            onRemove={() => onRemove('columns', i)}>
+            {describeRule(rule)}
+          </Row>
+        ))}
+        {silver.derived_columns.map((d, i) => (
+          <Row key={`d-${d.name}`} label={`Remove derived column ${d.name}`} locked={locked}
+            onRemove={() => onRemove('derived_columns', i)}>
+            new column {d.name} = {d.expression}
+          </Row>
+        ))}
+        {silver.expectations.map((e, i) => (
+          <Row key={`e-${e.name}`} label={`Remove check ${e.name}`} locked={locked}
+            onRemove={() => onRemove('expectations', i)}>
+            check {e.name}: {e.condition} ({e.action})
+          </Row>
+        ))}
+      </ul>
+      {silver.row_filter && (
+        <p className="font-mono text-xs text-slate-600">keep rows where {silver.row_filter}</p>
+      )}
+      {silver.columns.length + silver.derived_columns.length + silver.expectations.length === 0 && (
+        <p className="text-xs text-slate-500">No rules: Silver keeps the columns as they are.</p>
+      )}
+    </>
+  )
+}
+
+// `bronzeColumns(sourceIndex)` gives the planned Bronze columns with types of one source (0 = the Gold base).
+// A plan for several files has one Silver section per source, and its Gold table can join them.
+export default function PlanCard({ plan, onChange, locked = false, bronzeColumns = () => [], options = null }) {
+  const { gold, charts } = plan
+  const sources = planSources(plan)
+  const joins = describeJoins(plan)
   const types = chartTypesFor(plan)
-  const [editing, setEditing] = useState(null) // 'silver' | 'gold' | 'charts' | null (one editor at a time)
+  const [editing, setEditing] = useState(null) // 'silver:<n>' | 'gold' | 'charts' | null (one editor at a time)
   const canEdit = !locked && options && !editing
   const edit = (section) => (canEdit ? () => setEditing(section) : null)
   const close = { onCancel: () => setEditing(null) }
@@ -68,12 +113,21 @@ export default function PlanCard({ plan, onChange, locked = false, bronzeColumns
   }
 
   if (editing && !locked) {
+    if (editing.startsWith('silver:')) {
+      const index = Number(editing.split(':')[1])
+      const name = sources[index].source_name
+      return (
+        <Section title={sources.length > 1 ? `Silver: ${name}` : 'Silver: cleaning rules'} hint="editing">
+          <SilverEditor plan={plan} sourceIndex={index} bronzeColumns={bronzeColumns(index)} options={options.silver}
+            onApply={apply} {...close} />
+        </Section>
+      )
+    }
     const editors = {
-      silver: <SilverEditor plan={plan} bronzeColumns={bronzeColumns} options={options.silver} onApply={apply} {...close} />,
       gold: <GoldEditor plan={plan} options={options.gold} onApply={apply} {...close} />,
       charts: <ChartsEditor plan={plan} options={options.charts} onApply={apply} {...close} />,
     }
-    const titles = { silver: 'Silver: cleaning rules', gold: 'Gold: business table', charts: 'Dashboard: charts' }
+    const titles = { gold: 'Gold: business table', charts: 'Dashboard: charts' }
     return (
       <Section title={titles[editing]} hint="editing">
         {editors[editing]}
@@ -83,39 +137,13 @@ export default function PlanCard({ plan, onChange, locked = false, bronzeColumns
 
   return (
     <div className="space-y-5">
-      <Section title="Silver: cleaning rules" hint={`table silver.${plan.source_name}`} onEdit={edit('silver')}>
-        {silver.primary_keys.length > 0 && (
-          <p className="text-xs text-slate-600">
-            Primary key: <span className="font-mono">{silver.primary_keys.join(', ')}</span> (latest row per key is kept)
-          </p>
-        )}
-        <ul className="space-y-1">
-          {silver.columns.map((rule, i) => (
-            <Row key={`c-${rule.name}`} label={`Remove rule for ${rule.name}`} locked={locked}
-              onRemove={() => onChange(removeSilverItem(plan, 'columns', i))}>
-              {describeRule(rule)}
-            </Row>
-          ))}
-          {silver.derived_columns.map((d, i) => (
-            <Row key={`d-${d.name}`} label={`Remove derived column ${d.name}`} locked={locked}
-              onRemove={() => onChange(removeSilverItem(plan, 'derived_columns', i))}>
-              new column {d.name} = {d.expression}
-            </Row>
-          ))}
-          {silver.expectations.map((e, i) => (
-            <Row key={`e-${e.name}`} label={`Remove check ${e.name}`} locked={locked}
-              onRemove={() => onChange(removeSilverItem(plan, 'expectations', i))}>
-              check {e.name}: {e.condition} ({e.action})
-            </Row>
-          ))}
-        </ul>
-        {silver.row_filter && (
-          <p className="font-mono text-xs text-slate-600">keep rows where {silver.row_filter}</p>
-        )}
-        {silver.columns.length + silver.derived_columns.length + silver.expectations.length === 0 && (
-          <p className="text-xs text-slate-500">No rules: Silver keeps the columns as they are.</p>
-        )}
-      </Section>
+      {sources.map((source, index) => (
+        <Section key={source.source_name} title={sources.length > 1 ? `Silver: ${source.source_name}` : 'Silver: cleaning rules'}
+          hint={`table silver.${source.source_name}`} onEdit={edit(`silver:${index}`)}>
+          <SilverSummary silver={source.silver} locked={locked}
+            onRemove={(key, i) => onChange(removeSilverItem(plan, key, i, index))} />
+        </Section>
+      ))}
 
       <Section title="Gold: business table" onEdit={edit('gold')}>
         <div className="flex items-center gap-1 text-sm">
@@ -124,6 +152,12 @@ export default function PlanCard({ plan, onChange, locked = false, bronzeColumns
             className="w-56 rounded border border-gray-300 px-2 py-1 font-mono text-sm"
             onChange={(e) => onChange(renameGold(plan, e.target.value))} />
         </div>
+        {sources.length > 1 && (
+          <div className="font-mono text-xs text-slate-600">
+            <p>from {gold.base}</p>
+            {joins.map((text) => <p key={text}>{text}</p>)}
+          </div>
+        )}
         <ul className="space-y-1">
           {gold.group_by.map((col) => (
             <Row key={`g-${col}`} label={`Stop grouping by ${col}`} locked={locked}

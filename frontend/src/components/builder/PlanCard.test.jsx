@@ -73,3 +73,33 @@ describe('PlanCard editors', () => {
     expect(screen.queryByRole('button', { name: /Add or change/ })).not.toBeInTheDocument()
   })
 })
+
+describe('PlanCard with several sources', () => {
+  const multi = {
+    ...plan,
+    source_name: 'orders',
+    gold_name: 'orders_revenue_by_city',
+    extra_sources: [{
+      source_name: 'customers',
+      bronze_columns: ['customer_id', 'city'],
+      silver: { primary_keys: [], columns: [{ name: 'city', trim: true }], derived_columns: [], expectations: [] },
+    }],
+    gold: {
+      ...plan.gold,
+      base: 'orders',
+      joins: [{ source: 'customers', left_key: 'customer_id', right_key: 'customer_id', how: 'left', left_table: 0 }],
+    },
+  }
+
+  it('shows Silver rules per source and the join', () => {
+    const onChange = vi.fn()
+    render(<PlanCard plan={multi} onChange={onChange} />)
+    expect(screen.getByText('Silver: orders')).toBeInTheDocument()
+    expect(screen.getByText('Silver: customers')).toBeInTheDocument()
+    expect(screen.getByText('left join customers on orders.customer_id = customers.customer_id')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByLabelText('Remove rule for city')[1]) // the customers one
+    const next = onChange.mock.calls[0][0]
+    expect(next.extra_sources[0].silver.columns).toEqual([])
+    expect(next.silver.columns).toHaveLength(1)
+  })
+})

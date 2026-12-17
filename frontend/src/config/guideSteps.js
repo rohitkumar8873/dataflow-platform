@@ -128,7 +128,7 @@ export const guideSections = [
     "id": "upload",
     "nav": "File upload",
     "step": "Step 2a",
-    "title": "Upload a file to land it in Databricks",
+    "title": "Upload files to land them in Databricks",
     "blocks": [
       {
         "type": "text",
@@ -141,7 +141,7 @@ export const guideSections = [
         "items": [
           [
             "Drop zone",
-            "Drag a file here or click to browse. Allowed types are .csv, .json, .xlsx and .parquet, up to 50 MB. The source name you give it becomes the Bronze table name, for example products."
+            "Drag one or more files here or click to browse (up to 20 at once). Allowed types are .csv, .json, .xlsx and .parquet, up to 50 MB each. Each file gets its own row with a source name filled in from the file name (a date at the end, as in orders_2026-12-16.csv, is left out). The source name becomes the Bronze table name, for example products. Click Preview on a row to see its first rows and data profile, then Upload sends the files one after another, and each row shows its own result."
           ],
           [
             "Recent uploads",
@@ -152,7 +152,7 @@ export const guideSections = [
       {
         "type": "tip",
         "label": "Tip:",
-        "text": "uploading a new file under an existing source name adds it to that source. Next time Bronze runs, it picks up only the new file."
+        "text": "uploading a new file under an existing source name adds it to that source. Next time Bronze runs, it picks up only the new file. Files that share a source name should have the same columns: the page warns you when they don't."
       },
       {
         "type": "tip",
@@ -1136,11 +1136,11 @@ export const guideSections = [
     "id": "builder",
     "nav": "AI Pipeline Builder",
     "step": "Step 6c",
-    "title": "Build a whole pipeline from one file with AI",
+    "title": "Build a whole pipeline from your files with AI",
     "blocks": [
       {
         "type": "text",
-        "text": "The AI Pipeline Builder is the fastest way in. Give it one file. The AI reads the column names and a few sample rows, then plans the Silver cleaning rules, one Gold table and the dashboard charts. You check and change the plan, then one Build click creates everything. It works with CSV, Excel (.xlsx), JSON and Parquet files."
+        "text": "The AI Pipeline Builder is the fastest way in. Give it one file, or up to 10 related files at once (for example customers, orders and products). The AI reads the column names and a few sample rows, then plans the Silver cleaning rules for each source, one Gold table (joining the sources when your goal needs it) and the dashboard charts. You check and change the plan, then one Build click creates everything. It works with CSV, Excel (.xlsx), JSON and Parquet files."
       },
       {
         "type": "shot",
@@ -1149,11 +1149,11 @@ export const guideSections = [
         "items": [
           [
             "Your file",
-            "Drag a file here or click to browse. Excel files are turned into CSV before they are stored, because the Bronze pipeline can't read Excel directly. You don't need to do anything for that."
+            "Drag one or more files here or click to browse. Excel files are turned into CSV before they are stored, because the Bronze pipeline can't read Excel directly. You don't need to do anything for that."
           ],
           [
             "Source name",
-            "Filled in from the file name. It must be a new name: it becomes the Bronze and Silver table name, and a name that already has files would mix two datasets."
+            "One per file, filled in from the file name. It must be a new name: it becomes the Bronze and Silver table name, and a name that already has files would mix two datasets. Give several files the same name when they have the same columns (for example one file per day); they become one source."
           ],
           [
             "What do you want to see? (optional)",

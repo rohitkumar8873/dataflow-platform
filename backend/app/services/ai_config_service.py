@@ -59,12 +59,12 @@ def silver_sample(source_name: str) -> tuple[str, list[str], list[dict]]:
 
 
 # ---------- Talking to the model ----------
-def _chat(system: str, user: str) -> str:
+def _chat(system: str, user: str, max_tokens: int = 2000) -> str:
     response = dbx.get_workspace_client().serving_endpoints.query(
         name=get_settings().ai_model_endpoint,
         messages=[ChatMessage(role=ChatMessageRole.SYSTEM, content=system),
                   ChatMessage(role=ChatMessageRole.USER, content=user)],
-        max_tokens=2000,
+        max_tokens=max_tokens,
         temperature=0.0,
     )
     return response.choices[0].message.content or ""

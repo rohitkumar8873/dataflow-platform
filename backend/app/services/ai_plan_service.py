@@ -1,5 +1,8 @@
 """AI Pipeline Builder (Phase 14): one AI plan for a new file -> Silver rules, a Gold table and dashboard charts.
 
+Phase 41: several files at once. Each source gets its own Silver rules, and the one Gold table starts from one
+of them and may join the others (the same joins as the Gold page).
+
 The plan is made from the uploaded file itself (column names, types and a few sample rows), before any table
 exists. Every part is validated with the same pydantic models as the hand-made forms, columns the file doesn't
 have are dropped, custom SQL is never taken from the AI, and nothing is saved here: the user edits the plan and
@@ -13,7 +16,7 @@ import pandas as pd
 from pydantic import ValidationError
 
 from app.schemas.dashboard import ChartSpec
-from app.schemas.gold import GoldConfigRequest
+from app.schemas.gold import MAX_JOINS, GoldConfigRequest
 from app.schemas.silver import IDENTIFIER, SilverConfigRequest
 from app.services import ai_config_service as ai
 
@@ -21,6 +24,8 @@ SAMPLE_ROWS = 20
 MAX_VALUE_CHARS = 60
 MAX_CHARTS = 4
 MAX_INSTRUCTION_CHARS = 300
+MAX_SOURCES = 8  # files are grouped into sources; at most this many sources in one plan
+MULTI_MAX_TOKENS = 4000  # Silver rules for several sources need a longer answer
 UNSAFE_CHARS = re.compile(r"[^0-9a-zA-Z_]+")
 AUDIT_COLUMNS = ["_source_file", "_file_modified_at", "_ingested_at"]  # added by the Bronze pipeline
 
@@ -72,10 +77,10 @@ def silver_output_columns(bronze: list[str], silver: SilverConfigRequest) -> lis
     return out + [d.name for d in silver.derived_columns]
 
 
-def sample_rows(preview: dict) -> list[dict]:
+def sample_rows(preview: dict, limit: int = SAMPLE_ROWS) -> list[dict]:
     names = {c["name"]: clean_column(c["name"]) for c in preview["columns"]}
     return [{names.get(k, clean_column(k)): (None if v is None else str(v)[:MAX_VALUE_CHARS]) for k, v in row.items()}
-            for row in preview["rows"][:SAMPLE_ROWS]]
+            for row in preview["rows"][:limit]]
 
 
 # ---------- The prompt ----------
@@ -115,6 +120,42 @@ def _user(source_name: str, columns: list[dict], rows: list[dict]) -> str:
     return f"Source: {source_name}\nColumns: {listed}\nSample rows (one JSON object per line):\n{sample}"
 
 
+MULTI_SYSTEM = """You are a careful data engineer. A user uploaded {count} new files at once, one source each:
+{names}. Plan their whole pipeline in ONE answer:
+1. silver: cleaning rules for EACH source, turning its raw Bronze table into a clean Silver table.
+2. gold_name + gold: ONE useful business table. It starts from one source and may join the others.
+3. charts: 1-{max_charts} dashboard charts over that Gold table.
+Reply with JSON only, no prose outside it:
+{{"config": {{"silver": {{"SOURCE": SILVER, ...}}, "gold_name": "snake_case_name", "gold": GOLD, "charts": [CHART, ...]}}, "explanation": "2-4 short sentences"}}
+Rules:
+- Use only the listed columns of each source. Columns starting with "_" are audit columns: never clean or group by them.
+- silver: one entry per source name. Be practical and brief (at most 8 column rules and 3 expectations per source).
+  Trim text, cast numbers/dates, set primary_keys to the ID column(s) if there is a clear one. Do not rename or drop
+  the ID columns that link the sources. Expectation conditions are Spark SQL boolean expressions that use the
+  column names AFTER renames. Do not set custom_sql.
+- gold: base must be one of the source names. joins (at most {max_joins}, only when the goal needs another source's
+  columns): each has "source" (another source, never the base), "left_key" (a column of the base when left_table
+  is 0, or of the n-th join when left_table is n), "right_key" (a column of the joined source) and "how": "left".
+  Join on ID columns whose sample values match. Do not set catalog, base_catalog, join (singular) or custom_sql.
+  group_by: 1-2 descriptive columns, measures: 1-4 aggregations with snake_case names. Use Silver column names
+  (after renames). When a column name is in several joined tables, the base table's is used, then the joins in order.
+- charts: table must be the gold_name. dimension must be one of gold.group_by, metric must be one of the measure names.
+  Use type "kpi" (no dimension) for one headline total, "bar" for comparing categories, "line" only for dates.
+{goal}
+JSON schemas: SILVER = {silver_schema}
+GOLD = {gold_schema}
+CHART = {chart_schema}"""
+
+
+def _multi_system(names: list[str], instruction: str | None) -> str:
+    goal = f'- The user\'s goal (follow it if the columns allow): "{instruction}"' if instruction else ""
+    return MULTI_SYSTEM.format(
+        count=len(names), names=", ".join(names), max_charts=MAX_CHARTS, max_joins=MAX_JOINS, goal=goal,
+        silver_schema=json.dumps(SilverConfigRequest.model_json_schema()),
+        gold_schema=json.dumps(GoldConfigRequest.model_json_schema()),
+        chart_schema=json.dumps(ChartSpec.model_json_schema()))
+
+
 # ---------- Checking one answer ----------
 def _gold_name(value, source_name: str) -> str:
     """Always starts with the (new) source name, so a plan can never overwrite another Gold table or dashboard."""
@@ -148,24 +189,26 @@ def _charts(raw_charts, gold_name: str, gold: GoldConfigRequest) -> list[dict]:
     return charts
 
 
+def _check_silver(raw, bronze: list[str]) -> tuple[SilverConfigRequest, list[str]]:
+    """One source's Silver rules from the AI: unknown columns and custom SQL dropped. Returns (rules, output columns)."""
+    known = set(bronze) - set(AUDIT_COLUMNS)
+    silver_raw = dict(raw) if isinstance(raw, dict) else {}
+    silver_raw.pop("custom_sql", None)  # never from the AI
+    silver_raw["columns"] = [c for c in silver_raw.get("columns", []) if isinstance(c, dict) and c.get("name") in known]
+    silver_raw["primary_keys"] = [k for k in silver_raw.get("primary_keys", []) if isinstance(k, str)]
+    silver = SilverConfigRequest.model_validate(silver_raw)
+    silver_out = silver_output_columns(bronze, silver)
+    silver.primary_keys = [k for k in silver.primary_keys if k in silver_out]
+    return silver, silver_out
+
+
 def check_plan(answer: dict, source_name: str, bronze: list[str]) -> dict:
     """Validate one AI answer. Drops unknown columns; raises ValueError when the plan can't be used."""
     plan = answer.get("config", answer)
     if not isinstance(plan, dict):
         raise ValueError("config was not an object")  # noqa: TRY004 - ValueError triggers the retry
-    known = set(bronze)
-    audit = set(AUDIT_COLUMNS)
-
-    silver_raw = dict(plan.get("silver") or {})
-    silver_raw.pop("custom_sql", None)  # never from the AI
-    silver_raw["columns"] = [c for c in silver_raw.get("columns", [])
-                             if isinstance(c, dict) and c.get("name") in known - audit]
-    silver_raw["primary_keys"] = [k for k in silver_raw.get("primary_keys", []) if isinstance(k, str)]
-    silver = SilverConfigRequest.model_validate(silver_raw)
-    silver_out = silver_output_columns(bronze, silver)
-    silver.primary_keys = [k for k in silver.primary_keys if k in silver_out]
-
-    usable = set(silver_out) - audit
+    silver, silver_out = _check_silver(plan.get("silver"), bronze)
+    usable = set(silver_out) - set(AUDIT_COLUMNS)
     gold_raw = dict(plan.get("gold") or {})
     gold_raw.update(base=source_name, join=None)
     gold_raw.pop("custom_sql", None)  # never from the AI
@@ -178,6 +221,80 @@ def check_plan(answer: dict, source_name: str, bronze: list[str]) -> dict:
             "charts": _charts(plan.get("charts"), gold_name, gold)}
 
 
+def _check_joins(raw_joins, base: str, outputs: dict[str, list[str]]) -> list[dict]:
+    """The AI's joins between the new sources. Any join that can't work makes the whole answer invalid (retry)."""
+    if not isinstance(raw_joins, list):
+        raw_joins = [raw_joins] if isinstance(raw_joins, dict) else []
+    if len(raw_joins) > MAX_JOINS:
+        raise ValueError(f"at most {MAX_JOINS} joins")
+    tables, joins = [base], []
+    for number, j in enumerate(raw_joins, start=1):
+        if not isinstance(j, dict):
+            raise ValueError(f"join {number} is not an object")  # noqa: TRY004 - ValueError triggers the retry
+        source, left_table = j.get("source"), j.get("left_table", 0)
+        if source not in outputs or source in tables:
+            raise ValueError(f"join {number}: source must be another of the new sources, used once")
+        if not isinstance(left_table, int) or not 0 <= left_table < number:
+            raise ValueError(f"join {number}: left_table must be 0 (the base) or an earlier join")
+        if j.get("left_key") not in outputs[tables[left_table]]:
+            raise ValueError(f"join {number}: left_key is not a Silver column of {tables[left_table]}")
+        if j.get("right_key") not in outputs[source]:
+            raise ValueError(f"join {number}: right_key is not a Silver column of {source}")
+        joins.append({"source": source, "left_key": j["left_key"], "right_key": j["right_key"],
+                      "how": j.get("how") if j.get("how") in ("left", "inner") else "left",
+                      "left_table": left_table, "ignore_case": bool(j.get("ignore_case", False))})
+        tables.append(source)
+    return joins
+
+
+def check_multi_plan(answer: dict, bronze_by_source: dict[str, list[str]]) -> dict:
+    """Validate one AI answer for several sources. Same trims as check_plan, plus the joins between them."""
+    plan = answer.get("config", answer)
+    if not isinstance(plan, dict):
+        raise ValueError("config was not an object")  # noqa: TRY004 - ValueError triggers the retry
+    silver_raw = plan.get("silver") if isinstance(plan.get("silver"), dict) else {}
+    silvers, outputs = {}, {}
+    for name, bronze in bronze_by_source.items():
+        silvers[name], out = _check_silver(silver_raw.get(name), bronze)
+        outputs[name] = [c for c in out if c not in AUDIT_COLUMNS]
+
+    gold_raw = dict(plan.get("gold") or {})
+    base = gold_raw.get("base")
+    if base not in bronze_by_source:
+        raise ValueError(f"gold.base must be one of: {', '.join(bronze_by_source)}")
+    joins = _check_joins(gold_raw.get("joins") or gold_raw.get("join"), base, outputs)
+    usable = set(outputs[base]).union(*(outputs[j["source"]] for j in joins))
+    gold_raw.update(base=base, base_catalog=None, join=None, joins=joins)
+    gold_raw.pop("custom_sql", None)  # never from the AI
+    gold_raw["group_by"] = [c for c in gold_raw.get("group_by", []) if c in usable]
+    gold_raw["measures"] = [m for m in gold_raw.get("measures", []) if isinstance(m, dict) and m.get("column") in usable]
+    gold = GoldConfigRequest.model_validate(gold_raw)  # raises when no measure is left
+
+    gold_name = _gold_name(plan.get("gold_name"), base)
+    extra = [{"source_name": name, "bronze_columns": bronze, "silver": silvers[name].model_dump(mode="json")}
+             for name, bronze in bronze_by_source.items() if name != base]
+    return {"source_name": base, "bronze_columns": bronze_by_source[base],
+            "silver": silvers[base].model_dump(mode="json"), "extra_sources": extra, "gold_name": gold_name,
+            "gold": gold.model_dump(mode="json"), "charts": _charts(plan.get("charts"), gold_name, gold)}
+
+
+def _ask(system: str, user: str, check, **chat_options) -> tuple[dict, dict]:
+    """Ask once, and once more with the error when the answer is invalid. Returns (checked plan, raw answer)."""
+    reply = ai._chat(system, user, **chat_options)
+    for attempt in range(2):
+        try:
+            answer = ai.extract_json(reply)
+            return check(answer), answer
+        except ValueError as error:  # json errors and pydantic ValidationError are both ValueErrors
+            if attempt == 1:
+                raise ValueError(
+                    f"The AI's plan wasn't valid ({ai._first_line(error)}). Try again, or build the layers by hand."
+                ) from None
+            reply = ai._chat(system, f"{user}\n\nYour previous answer was invalid: {ai._first_line(error)}\n"
+                                     "Answer again with valid JSON only.", **chat_options)
+    raise AssertionError("unreachable")
+
+
 # ---------- The plan ----------
 def make_plan(source_name: str, preview: dict, instruction: str | None = None) -> dict:
     """Ask the model once (and once more if the answer is invalid) for the whole pipeline plan."""
@@ -187,18 +304,26 @@ def make_plan(source_name: str, preview: dict, instruction: str | None = None) -
     system = _system(source_name, instruction)
     user = _user(source_name, [c for c in columns if c["type"] != "audit"], sample_rows(preview))
 
-    reply = ai._chat(system, user)
-    for attempt in range(2):
-        try:
-            answer = ai.extract_json(reply)
-            plan = check_plan(answer, source_name, bronze)
-            return {"source_name": source_name, "bronze_columns": bronze, **plan,
-                    "explanation": str(answer.get("explanation", ""))[:1000]}
-        except ValueError as error:  # json errors and pydantic ValidationError are both ValueErrors
-            if attempt == 1:
-                raise ValueError(
-                    f"The AI's plan wasn't valid ({ai._first_line(error)}). Try again, or build the layers by hand."
-                ) from None
-            reply = ai._chat(system, f"{user}\n\nYour previous answer was invalid: {ai._first_line(error)}\n"
-                                     "Answer again with valid JSON only.")
-    raise AssertionError("unreachable")
+    plan, answer = _ask(system, user, lambda a: check_plan(a, source_name, bronze))
+    return {"source_name": source_name, "bronze_columns": bronze, **plan, "extra_sources": [],
+            "explanation": str(answer.get("explanation", ""))[:1000]}
+
+
+def make_multi_plan(previews: dict[str, dict], instruction: str | None = None) -> dict:
+    """One plan for several new sources ({source name: preview}). One source is the same as make_plan."""
+    if len(previews) == 1:
+        [(name, preview)] = previews.items()
+        return make_plan(name, preview, instruction)
+    if len(previews) > MAX_SOURCES:
+        raise ValueError(f"One plan can cover at most {MAX_SOURCES} sources. Build the rest in another plan.")
+    instruction = (instruction or "").strip()[:MAX_INSTRUCTION_CHARS] or None
+    rows = max(5, SAMPLE_ROWS * 2 // len(previews))  # keep the prompt about the size of two files
+    bronze_by_source, parts = {}, []
+    for name, preview in previews.items():
+        columns = bronze_columns(preview)
+        bronze_by_source[name] = [c["name"] for c in columns]
+        parts.append(_user(name, [c for c in columns if c["type"] != "audit"], sample_rows(preview, rows)))
+    system = _multi_system(list(previews), instruction)
+    plan, answer = _ask(system, "\n\n".join(parts), lambda a: check_multi_plan(a, bronze_by_source),
+                        max_tokens=MULTI_MAX_TOKENS)
+    return {**plan, "explanation": str(answer.get("explanation", ""))[:1000]}

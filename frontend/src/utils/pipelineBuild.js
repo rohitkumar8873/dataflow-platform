@@ -1,7 +1,7 @@
 // AI Pipeline Builder: the Build steps, in order. Each layer is checked against the real table of the layer
 // before it, so the pipeline runs between saves (one pipeline builds Bronze, Silver and Gold).
 export const BUILD_STEPS = [
-  { id: 'land', label: 'Store the file and register it as a Bronze source' },
+  { id: 'land', label: 'Store the files and register the Bronze sources' },
   { id: 'bronze', label: 'Run the pipeline to build the Bronze table' },
   { id: 'silver', label: 'Save the Silver rules and run the pipeline' },
   { id: 'gold', label: 'Save the Gold table and run the pipeline' },
@@ -30,13 +30,25 @@ export async function runAndWait(api, { pollMs = POLL_MS, maxWaitMs = MAX_WAIT_M
 }
 
 // Run the Build from step `startAt` (0 = from the beginning; a retry starts at the failed step).
+// sources = [{ sourceName, files }]: every file of every source in the plan (one pipeline run builds them all).
+// landed = a Set of source names already stored, so a retry after a failed upload skips the ones that worked.
 // onStep(id, state, message) is called with state 'running', 'done' or 'failed'.
-export async function runBuild({ file, plan, api, onStep, startAt = 0, waitOptions }) {
+export async function runBuild({ sources, plan, api, onStep, startAt = 0, waitOptions, landed = new Set() }) {
+  const silvers = [
+    [plan.source_name, plan.silver],
+    ...(plan.extra_sources ?? []).map((s) => [s.source_name, s.silver]),
+  ]
   const work = {
-    land: () => api.land(file, plan.source_name),
+    land: async () => {
+      for (const { sourceName, files } of sources) {
+        if (landed.has(sourceName)) continue
+        await api.land(files, sourceName)
+        landed.add(sourceName)
+      }
+    },
     bronze: () => runAndWait(api, waitOptions),
     silver: async () => {
-      await api.saveSilver(plan.source_name, plan.silver)
+      for (const [name, silver] of silvers) await api.saveSilver(name, silver)
       await runAndWait(api, waitOptions)
     },
     gold: async () => {

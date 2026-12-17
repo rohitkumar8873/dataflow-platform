@@ -9,8 +9,9 @@ import {
   applyGold,
   applySilver,
   chartRows,
+  goldColumns,
   newChartRow,
-  silverOutputColumns,
+  silverOf,
 } from '../../utils/planEdits'
 
 const field = 'w-full rounded border border-gray-300 px-2 py-1 text-sm'
@@ -45,12 +46,12 @@ function EditorFrame({ children, apply, onApply, onCancel }) {
   )
 }
 
-// Silver: the same rule table and lists as the Silver page, on the planned Bronze columns
-export function SilverEditor({ plan, bronzeColumns, options, onApply, onCancel }) {
-  const [form, setForm] = useState(() => formFromConfig(bronzeColumns, plan.silver))
+// Silver: the same rule table and lists as the Silver page, on the planned Bronze columns of one source
+export function SilverEditor({ plan, sourceIndex = 0, bronzeColumns, options, onApply, onCancel }) {
+  const [form, setForm] = useState(() => formFromConfig(bronzeColumns, silverOf(plan, sourceIndex)))
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }))
   return (
-    <EditorFrame apply={() => applySilver(plan, configFromForm(form))} onApply={onApply} onCancel={onCancel}>
+    <EditorFrame apply={() => applySilver(plan, configFromForm(form), sourceIndex)} onApply={onApply} onCancel={onCancel}>
       <div>
         <label className={small} htmlFor="plan-keys">Primary key column(s), comma-separated</label>
         <TextField id="plan-keys" className={field} value={form.primaryKeysText}
@@ -81,9 +82,9 @@ export function SilverEditor({ plan, bronzeColumns, options, onApply, onCancel }
   )
 }
 
-// Gold: group-by chips and the measure list, over the columns the Silver table will have
+// Gold: group-by chips and the measure list, over the columns the Silver tables (base and joins) will have
 export function GoldEditor({ plan, options, onApply, onCancel }) {
-  const columns = silverOutputColumns(plan)
+  const columns = goldColumns(plan)
   const [groupBy, setGroupBy] = useState(plan.gold.group_by)
   const [measures, setMeasures] = useState(plan.gold.measures.map((m) => ({ ...m })))
   const toggle = (c) => setGroupBy((g) => (g.includes(c) ? g.filter((x) => x !== c) : [...g, c]))

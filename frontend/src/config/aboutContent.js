@@ -10,7 +10,7 @@ export const HOW_IT_WORKS = [
   { title: 'Bronze', text: 'One Lakeflow pipeline reads new files with Auto Loader, adds audit columns and cleans column names. Raw and append-only.' },
   { title: 'Silver', text: 'Rules from the Silver page clean the rows: trim, cast, rename, dates, value maps, the latest row per key and quality checks.' },
   { title: 'Gold', text: 'Group-by columns and measures (sum, avg, count, min, max) build business-ready tables, with filters and up to 5 joins, even across catalogs.' },
-  { title: 'Use', text: 'Dashboards re-query Gold, and Databricks AI/BI dashboards can be embedded. The AI assistant answers questions with read-only SQL. The AI Pipeline Builder plans all of it from one file.' },
+  { title: 'Use', text: 'Dashboards re-query Gold, and Databricks AI/BI dashboards can be embedded. The AI assistant answers questions with read-only SQL. The AI Pipeline Builder plans all of it from one file or several related files.' },
   { title: 'Watch', text: 'Data Lineage maps each file to its dashboards, Data Quality tracks every check across runs, a schedule runs the pipeline (and refreshes API and database sources) on a timer, and Alerts flag what went wrong.' },
   { title: 'Share', text: 'Share read-only dashboard links, export to GitHub, and publish a showcase website with live dashboards and an Ask the data box.' },
 ]
