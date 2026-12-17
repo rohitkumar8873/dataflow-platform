@@ -179,6 +179,35 @@ def make_plan(payload, records_path: str = "", layout: str = "auto", keep=None) 
     return check_plan(payload, {"layout": layout, "path": path, "keep": keep or []})
 
 
+# ---------- incremental loads: keep only rows newer than the last watermark ----------
+def _key(value):
+    """Numbers compare as numbers, everything else as text (ISO dates sort correctly as text)."""
+    if isinstance(value, bool) or value is None or value == "":
+        return None
+    try:
+        return (0, float(value))
+    except (TypeError, ValueError):
+        return (1, str(value))
+
+
+def newer_rows(rows: list[dict], column: str, watermark: str | None) -> tuple[list[dict], str | None]:
+    """Rows whose `column` is greater than the watermark, and the new watermark (the largest value seen)."""
+    column = column_name(column)
+    if rows and not any(column in row for row in rows):
+        raise ValueError(f'The incremental column "{column}" is not in the rows. Pick one of the columns shown.')
+    floor = _key(watermark) if watermark not in (None, "") else None
+    keep, best, best_raw = [], floor, watermark
+    for row in rows:
+        k = _key(row.get(column))
+        if k is None:
+            continue
+        if floor is None or (k[0] == floor[0] and k > floor):
+            keep.append(row)
+        if best is None or (k[0] == best[0] and k > best):
+            best, best_raw = k, row.get(column)
+    return keep, (None if best_raw is None else str(best_raw))
+
+
 def to_csv(rows: list[dict]) -> bytes:
     columns = list(dict.fromkeys(name for row in rows for name in row))
     buffer = io.StringIO()

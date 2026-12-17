@@ -3,7 +3,7 @@ import types
 import pytest
 from databricks.sdk.errors import NotFound
 
-from app.services import api_source_service, gold_service, pipeline_service, silver_service
+from app.services import api_saved_service, api_source_service, gold_service, pipeline_service, silver_service
 from app.services import source_service as svc
 
 
@@ -41,6 +41,7 @@ def world(monkeypatch):
     monkeypatch.setattr(gold_service, "list_configs", lambda: state["gold"])
     monkeypatch.setattr(pipeline_service, "get_bronze_status", lambda: {"update": {"is_active": state["busy"]}})
     monkeypatch.setattr(api_source_service, "delete_key", lambda name: state["keys"].append(name))
+    monkeypatch.setattr(api_saved_service, "remove", lambda name, missing_ok=False: state.setdefault("saved", []).append(name))
     return state, files, root
 
 
@@ -59,7 +60,7 @@ def test_delete_removes_files_rows_setup_and_key(world):
     assert files.removed_dirs == [f"{root}/2026", root]  # children before parents
     assert [s.split()[2] for s, _ in state["sql"]] == [svc.uploads_table(), svc_bronze_table()]
     assert all(p == {"name": "weather_delhi"} for _, p in state["sql"])
-    assert state["keys"] == ["weather_delhi"] and out["deleted_files"] == 2
+    assert state["keys"] == ["weather_delhi"] and state["saved"] == ["weather_delhi"] and out["deleted_files"] == 2
     assert "next time the pipeline runs" in out["note"]
 
 

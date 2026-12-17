@@ -39,6 +39,7 @@ def _defaults() -> dict:
         "pipeline_name": s.databricks_bronze_pipeline_name,
         "bronze_config_table": f"{s.databricks_catalog}.{s.databricks_metadata_schema}.{s.databricks_bronze_config_table}",
         "bronze_schema": f"{s.databricks_catalog}.{s.databricks_bronze_schema}",
+        "state_table": f"{s.databricks_catalog}.{s.databricks_metadata_schema}.api_sources",
     }
 
 
@@ -114,6 +115,32 @@ print(f"Plan from {how}: {json.dumps(plan)}")
 rows = apply_plan(payload, plan)
 if not rows:
     raise RuntimeError("The API returned no records.")
+
+# Incremental load: keep only rows newer than the last run's watermark (kept in the saved API sources table)
+def save_state(**values):
+    sets = ", ".join(f"{k} = :{k}" for k in values)
+    try:
+        spark.sql(f"UPDATE {w('state_table')} SET {sets}, last_fetched_at = current_timestamp() WHERE source_name = :source",
+                  args={**values, "source": source_name})
+    except Exception as error:  # not a saved source (or no table yet): nothing to remember
+        print(f"Run state not saved ({type(error).__name__}).")
+
+incremental = w("incremental_column").strip()
+watermark = None
+if incremental:
+    try:
+        found = spark.sql(f"SELECT last_watermark FROM {w('state_table')} WHERE source_name = :source",
+                          args={"source": source_name}).collect()
+        watermark = found[0][0] if found else None
+    except Exception:
+        watermark = None
+    fetched = len(rows)
+    rows, new_watermark = newer_rows(rows, incremental, watermark)
+    print(f"Incremental on {incremental}: {len(rows)} of {fetched} rows are newer than {watermark or '(first run)'}")
+    if not rows:
+        save_state(last_rows=0)
+        dbutils.notebook.exit(json.dumps({"rows": 0, "plan": plan, "plan_from": how, "skipped": "no new rows",
+                                          "watermark": watermark, "pipeline_update_id": None}))
 display(pd.DataFrame(rows[:1000]).astype(str))
 '''
 
@@ -157,6 +184,8 @@ spark.sql(
 )
 print(f"Bronze source registered: the next pipeline run creates {w('bronze_schema')}.{source_name}")
 
+save_state(last_rows=len(rows), **({"last_watermark": new_watermark} if incremental else {}))
+
 update_id = None
 if w("run_pipeline") == "yes":
     from databricks.sdk import WorkspaceClient
@@ -173,6 +202,7 @@ if w("run_pipeline") == "yes":
         print("No pipeline yet: deploy it once from the Bronze page, then run it.")
 
 dbutils.notebook.exit(json.dumps({"rows": len(rows), "stored_path": stored_path,
+                                  "watermark": new_watermark if incremental else None,
                                   "bronze_table": f"{w('bronze_schema')}.{source_name}", "plan": plan, "plan_from": how,
                                   "columns": [c["name"] for c in columns], "pipeline_update_id": update_id}))
 '''
@@ -190,6 +220,7 @@ def build_notebook() -> str:
         'dbutils.widgets.dropdown("use_ai", "yes", ["yes", "no"], "6. Use AI to find the records")',
         'dbutils.widgets.dropdown("run_pipeline", "yes", ["yes", "no"], "7. Run the pipeline after landing")',
         'dbutils.widgets.text("auth_header", "Authorization", "Auth header")',
+        'dbutils.widgets.text("incremental_column", "", "Incremental column (only newer rows land)")',
         *[f'dbutils.widgets.text("{k}", {json.dumps(v)}, "{k}")' for k, v in d.items()],
     ])
     cells = [
@@ -226,29 +257,39 @@ def _run_name(source_name: str) -> str:
     return f"{RUN_PREFIX}__{get_settings().databricks_catalog}__{source_name}"
 
 
-def start_run(source_name: str, url: str, records_path: str = "", layout: str = "auto", keep: list[str] | None = None,
-              auth_header: str = "Authorization", use_ai: bool = True, run_pipeline: bool = True,
-              api_key: str | None = None) -> dict:
+def notebook_params(source_name: str, url: str, records_path: str = "", layout: str = "auto",
+                    keep: list[str] | None = None, auth_header: str = "Authorization", use_ai: bool = True,
+                    run_pipeline: bool = True, incremental_column: str = "") -> dict:
+    """Checked parameters for one notebook run (also used for the tasks of the scheduled job)."""
     source_name = source_name.strip()
     if not SOURCE_RE.match(source_name):
         raise ValueError("Source name: lowercase letters, numbers and _ only, starting with a letter.")
     api_source_service.check_url(url)
     keep = [k.strip() for k in keep or [] if k.strip()]
-    for value in [records_path, *keep]:
+    for value in [records_path, incremental_column, *keep]:
         if value and not KEEP_RE.match(value):
             raise ValueError("Paths may use letters, numbers, _, - and dots only.")
     if auth_header and not api_source_service.HEADER_RE.match(auth_header.strip()):
         raise ValueError("The header name may use letters, numbers and - only.")
+    if layout not in ("auto", "rows", "columns"):
+        raise ValueError("layout must be auto, rows or columns.")
+    return {**_defaults(), "source_name": source_name, "url": url.strip(), "records_path": (records_path or "").strip(),
+            "layout": layout, "keep": ",".join(keep), "auth_header": (auth_header or "").strip() or "Authorization",
+            "use_ai": "yes" if use_ai else "no", "run_pipeline": "yes" if run_pipeline else "no",
+            "incremental_column": (incremental_column or "").strip()}
 
+
+def start_run(source_name: str, url: str, records_path: str = "", layout: str = "auto", keep: list[str] | None = None,
+              auth_header: str = "Authorization", use_ai: bool = True, run_pipeline: bool = True,
+              api_key: str | None = None, incremental_column: str = "") -> dict:
+    params = notebook_params(source_name, url, records_path, layout, keep, auth_header, use_ai, run_pipeline,
+                             incremental_column)
     if api_key:  # saved to the secret scope; the notebook reads it there, it never goes into the run's parameters
-        api_source_service.save_key(source_name, api_key)
+        api_source_service.save_key(params["source_name"], api_key)
     path = deploy_notebook()
-    params = {**_defaults(), "source_name": source_name, "url": url.strip(), "records_path": records_path.strip(),
-              "layout": layout, "keep": ",".join(keep), "auth_header": auth_header.strip() or "Authorization",
-              "use_ai": "yes" if use_ai else "no", "run_pipeline": "yes" if run_pipeline else "no"}
     client = databricks_service.get_workspace_client()
     waiter = client.jobs.submit(
-        run_name=_run_name(source_name),
+        run_name=_run_name(params["source_name"]),
         timeout_seconds=RUN_TIMEOUT_SECONDS,
         tasks=[SubmitTask(task_key="api_to_table", notebook_task=NotebookTask(notebook_path=path, base_parameters=params))],
     )

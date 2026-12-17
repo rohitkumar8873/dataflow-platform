@@ -251,6 +251,66 @@ export const guideSections = [
         ]
       },
       {
+        "type": "heading",
+        "text": "Refresh an API on a schedule"
+      },
+      {
+        "type": "text",
+        "text": "Once Find records with AI or a run has worked, a green Save for scheduled refresh box appears under it. Saving keeps the URL and the records plan (never the key, which stays in the Databricks secret scope). Every saved source marked On schedule is fetched in Databricks before each scheduled pipeline run, so its tables stay up to date without any clicks. Set the timetable itself on Pipeline Monitoring."
+      },
+      {
+        "type": "shot",
+        "img": "api-saved.jpg",
+        "alt": "Save for scheduled refresh box and the Saved API sources card on Data Sources",
+        "items": [
+          [
+            "Only add new rows by",
+            "Optional. Pick a column that only grows, such as a time or an id. Each run then lands only rows newer than the last one seen (the watermark), so the same rows are not loaded twice. Leave it on Every row to load the whole response each time."
+          ],
+          [
+            "Refresh before each scheduled pipeline run",
+            "Ticked: the API is fetched as the first step of every scheduled run. Unticked: it is only saved, to run by hand."
+          ],
+          [
+            "Save API source",
+            "Saves it, or updates it if the name is already saved. Up to 20 can be saved."
+          ],
+          [
+            "The saved source",
+            "Where it comes from, where the records are, the incremental column with its last value, and when it last ran with how many rows."
+          ],
+          [
+            "On schedule",
+            "Turn the scheduled refresh on or off. DataFlow updates the schedule job for you."
+          ],
+          [
+            "Run now",
+            "Fetches it now in Databricks and runs the pipeline, without waiting for the schedule. If nothing is new it says so and lands nothing."
+          ],
+          [
+            "Reset watermark",
+            "Forgets the last value seen, so the next run loads every row again. Remove (with a confirm) stops refreshing it; the landed files and tables stay."
+          ]
+        ]
+      },
+      {
+        "type": "faq",
+        "items": [
+          [
+            "What happens in a scheduled run?",
+            "The schedule job first runs one api_to_table task per saved source, one after another, then the pipeline task builds Bronze, Silver and Gold. If one API fails, the others and the pipeline still run, and the job shows the failed task in red."
+          ],
+          [
+            "Does it cost anything?",
+            "No money on Free Edition, but each API task uses serverless compute from the daily quota, on top of the pipeline itself. Keep the schedule as rare as you need and only tick the sources you use."
+          ],
+          [
+            "Which column should I pick for new rows?",
+            "One whose values only go up: an event time, a created_at, or a growing id. Times written like 2026-12-16T06:00 and plain numbers both work. Do not pick a column that can change or repeat, such as a price or a name."
+          ]
+        ]
+      },
+      {
         "type": "tip",
         "label": "The notebook:",
         "text": "open notebooks/api_to_table in your Databricks workspace to run it by hand: fill in the widgets at the top and click Run all. DataFlow rewrites it each time you click Run in Databricks, so keep your own changes in a copy."
@@ -402,6 +462,11 @@ export const guideSections = [
         "type": "tip",
         "label": "Cost:",
         "text": "each scheduled run uses serverless compute. On Databricks Free Edition it counts toward the daily usage limit, and on a paid workspace it is billed like any pipeline run. Pick the least frequent schedule you need, and pause it when you are not using it."
+      },
+      {
+        "type": "tip",
+        "label": "Saved API sources:",
+        "text": "if any API source is saved with Refresh before each scheduled pipeline run, the Schedule card lists them, and every scheduled run fetches them first. Manage them on Data Sources under Saved API sources."
       }
     ]
   },

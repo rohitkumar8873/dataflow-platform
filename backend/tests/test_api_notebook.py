@@ -24,8 +24,14 @@ class _Exit(Exception):
     pass
 
 
-def run_notebook(monkeypatch, tmp_path, payload, widgets, ai_reply=None, fail_fetch=False):
+def run_notebook(monkeypatch, tmp_path, payload, widgets, ai_reply=None, fail_fetch=False, watermark=None):
     values, out, sqls = {}, {}, []
+
+    def sql(query, args=None):
+        sqls.append((query, args))
+        if query.startswith("SELECT last_watermark"):
+            return types.SimpleNamespace(collect=lambda: [[watermark]] if watermark else [])
+        return None
 
     class Widgets:
         def text(self, key, default, label=""):
@@ -75,7 +81,7 @@ def run_notebook(monkeypatch, tmp_path, payload, widgets, ai_reply=None, fail_fe
     import databricks.sdk
     monkeypatch.setattr(databricks.sdk, "WorkspaceClient", Client)
     scope = {"dbutils": dbutils, "display": lambda df: None,
-             "spark": types.SimpleNamespace(sql=lambda query, args=None: sqls.append((query, args)))}
+             "spark": types.SimpleNamespace(sql=sql)}
     with pytest.raises(_Exit):
         exec(compile(nb.build_notebook(), "notebook", "exec"), scope)
     return out, sqls
@@ -88,10 +94,31 @@ def test_notebook_uses_the_ai_plan_lands_registers_and_runs(monkeypatch, tmp_pat
     assert out["plan_from"] == "the AI" and out["rows"] == 2 and out["pipeline_update_id"] == "u1"
     with open(out["stored_path"]) as f:
         assert f.read().splitlines() == ["time,temperature_2m,latitude", "t1,20.1,28.6", "t2,19.5,28.6"]
-    insert, merge = sqls
+    insert, merge, state = sqls
+    assert state[0].startswith("UPDATE") and state[1] == {"last_rows": 2, "source": "weather_delhi"}
     assert "INSERT INTO" in insert[0] and insert[1]["source"] == "weather_delhi"
     assert "MERGE INTO" in merge[0] and merge[1]["target"].endswith(".weather_delhi")
     assert out["secret_key_name"].startswith("api_") and out["secret_key_name"].endswith("_weather_delhi")
+
+
+def test_incremental_lands_only_newer_rows_and_moves_the_watermark(monkeypatch, tmp_path):
+    out, sqls = run_notebook(monkeypatch, tmp_path, OPEN_METEO,
+                             {"source_name": "w", "url": "https://x.example.com", "use_ai": "no", "run_pipeline": "no",
+                              "incremental_column": "time"}, watermark="t1")
+    assert out["rows"] == 1 and out["watermark"] == "t2"
+    with open(out["stored_path"]) as f:
+        assert f.read().splitlines() == ["time,temperature_2m", "t2,19.5"]
+    update = [s for s in sqls if s[0].startswith("UPDATE")][0]
+    assert update[1] == {"last_rows": 1, "last_watermark": "t2", "source": "w"}
+
+
+def test_incremental_with_nothing_new_lands_nothing(monkeypatch, tmp_path):
+    out, sqls = run_notebook(monkeypatch, tmp_path, OPEN_METEO,
+                             {"source_name": "w", "url": "https://x.example.com", "use_ai": "no",
+                              "incremental_column": "time"}, watermark="t2")
+    assert out["rows"] == 0 and out["skipped"] == "no new rows" and out["pipeline_update_id"] is None
+    assert not any("INSERT" in s[0] or "MERGE" in s[0] for s in sqls)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_bad_ai_answer_falls_back_to_rules(monkeypatch, tmp_path):

@@ -33,6 +33,12 @@ describe('ScheduleCard', () => {
     expect(screen.getByText('SUCCESS')).toBeInTheDocument()
   })
 
+  it('says which saved API sources each scheduled run refreshes first', async () => {
+    api.getSchedule.mockResolvedValue({ ...saved, api_sources: ['usgs_quakes', 'crypto_markets'] })
+    render(<ScheduleCard />)
+    expect(await screen.findByText(/first refreshes 2 saved API source\(s\): usgs_quakes, crypto_markets/)).toBeInTheDocument()
+  })
+
   it('builds a weekly schedule, previews it and saves only the needed fields', async () => {
     api.getSchedule.mockResolvedValue({ job_name: 'x schedule', scheduled: false })
     api.saveSchedule.mockResolvedValue(saved)

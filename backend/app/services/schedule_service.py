@@ -9,7 +9,9 @@ scheduled runs use the latest pipeline code; Silver and Gold rules are read from
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from databricks.sdk.service.jobs import CronSchedule, JobEmailNotifications, JobSettings, PauseStatus, PipelineTask, Task
+from databricks.sdk.service.jobs import (
+    CronSchedule, JobEmailNotifications, JobSettings, NotebookTask, PauseStatus, PipelineTask, RunIf, Task, TaskDependency,
+)
 
 from app.core.config import get_settings
 from app.schemas.schedule import ScheduleRequest
@@ -122,6 +124,8 @@ def get_schedule() -> dict:
     emails = _alert_emails(full.settings)
     if not cron:
         return {"job_name": job_name(), "job_id": job.job_id, "scheduled": False, "recent_runs": _recent_runs(job.job_id)}
+    api_sources = [task.task_key[len(API_TASK_PREFIX):] for task in (full.settings.tasks or [])
+                   if task.task_key.startswith(API_TASK_PREFIX)]
     paused = cron.pause_status == PauseStatus.PAUSED
     parsed = from_cron(cron.quartz_cron_expression, cron.timezone_id, paused)
     if parsed:
@@ -137,6 +141,7 @@ def get_schedule() -> dict:
         "description": describe(parsed) if parsed else f"Custom cron {cron.quartz_cron_expression} ({cron.timezone_id})",
         "next_runs": [] if paused or not parsed else next_runs(parsed),
         "alert_emails": emails,
+        "api_sources": api_sources,
         "recent_runs": _recent_runs(job.job_id),
     }
 
@@ -146,10 +151,33 @@ def _alert_emails(settings) -> list[str]:
     return list(getattr(notes, "on_failure", None) or [])
 
 
-def _settings(pipeline_id: str, s: ScheduleRequest) -> JobSettings:
+API_TASK_PREFIX = "api_"
+
+
+def _api_tasks(notebook_path: str | None, params: list[dict]) -> list[Task]:
+    """One notebook task per saved API source, one after another (Free Edition limits parallel tasks).
+    ALL_DONE: a failing API doesn't stop the others or the pipeline; the run still shows as failed."""
+    tasks: list[Task] = []
+    for p in params:
+        tasks.append(Task(
+            task_key=f"{API_TASK_PREFIX}{p['source_name']}",
+            notebook_task=NotebookTask(notebook_path=notebook_path, base_parameters=p),
+            depends_on=[TaskDependency(task_key=tasks[-1].task_key)] if tasks else None,
+            run_if=RunIf.ALL_DONE if tasks else None,
+            timeout_seconds=900,
+        ))
+    return tasks
+
+
+def _settings(pipeline_id: str, s: ScheduleRequest, notebook_path: str | None = None,
+              api_params: list[dict] | None = None) -> JobSettings:
+    api = _api_tasks(notebook_path, api_params or [])
+    pipeline = Task(task_key="refresh_pipeline", pipeline_task=PipelineTask(pipeline_id=pipeline_id),
+                    depends_on=[TaskDependency(task_key=api[-1].task_key)] if api else None,
+                    run_if=RunIf.ALL_DONE if api else None)
     return JobSettings(
         name=job_name(),
-        tasks=[Task(task_key="refresh_pipeline", pipeline_task=PipelineTask(pipeline_id=pipeline_id))],
+        tasks=[*api, pipeline],
         schedule=CronSchedule(
             quartz_cron_expression=to_cron(s),
             timezone_id=s.timezone,
@@ -162,15 +190,31 @@ def _settings(pipeline_id: str, s: ScheduleRequest) -> JobSettings:
 
 
 def save_schedule(s: ScheduleRequest) -> dict:
+    from app.services import api_notebook_service, api_saved_service  # late import: they import this module's users
+
     pipeline_id = pipeline_service.deploy_bronze_pipeline()["pipeline_id"]  # scheduled runs use the latest code
+    api_params = api_saved_service.scheduled_params()
+    notebook_path = api_notebook_service.deploy_notebook() if api_params else None
     client = get_workspace_client()
-    settings = _settings(pipeline_id, s)
+    settings = _settings(pipeline_id, s, notebook_path, api_params)
     job = _find_job()
     if job:
         client.jobs.reset(job.job_id, new_settings=settings)
     else:
         client.jobs.create(**{k: getattr(settings, k) for k in ("name", "tasks", "schedule", "max_concurrent_runs", "tags", "email_notifications")})
     return get_schedule()
+
+
+def resync() -> dict | None:
+    """Rebuild the job's tasks after saved API sources change, keeping its schedule. No job: nothing to do."""
+    job = _find_job()
+    if not job:
+        return None
+    current = get_schedule()
+    s = ScheduleRequest(**current["schedule"]) if current.get("schedule") else None
+    if s is None:  # a cron edited in Databricks: leave that job alone
+        return current
+    return save_schedule(s)
 
 
 def set_paused(paused: bool) -> dict:

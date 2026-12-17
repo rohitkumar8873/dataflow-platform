@@ -1,14 +1,16 @@
-import { createElement as h, useEffect, useRef, useState } from 'react'
+import { createElement as h, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import {
-  detectApiRecords, fetchApiSource, forgetApiKey, getNotebookRun, startNotebookRun,
+  detectApiRecords, fetchApiSource, forgetApiKey, startNotebookRun,
 } from '../../services/apiSourceService'
+import { useNotebookRun } from '../../hooks/useNotebookRun'
+import NotebookResult from './NotebookResult'
+import SaveApiSource from './SaveApiSource'
 
 const EMPTY = {
   source_name: '', url: '', records_path: '', layout: 'auto', keep: [], auth_header: 'Authorization', api_key: '',
 }
 const BUTTON = 'rounded px-4 py-2 text-sm font-medium disabled:opacity-50'
-const POLL_MS = 4000
 const LAYOUT_TEXT = { rows: 'a list of records', columns: 'column-style lists (item i of each list is row i)' }
 
 function Field({ label, hint, ...props }) {
@@ -33,7 +35,7 @@ function Preview({ found }) {
         {plan.explanation && <span className="block text-xs text-indigo-700">{plan.explanation}</span>}
       </p>
       {found.note && <p className="text-xs text-amber-700">{found.note}</p>}
-      <div className="overflow-x-auto rounded border bg-white">
+      <div className="overflow-x-auto rounded border border-slate-200 bg-white">
         <table className="min-w-full text-xs">
           <thead className="bg-gray-50">
             <tr>{columns.map((c) => <th key={c} className="px-2 py-1 text-left font-medium text-gray-600">{c}</th>)}</tr>
@@ -51,45 +53,11 @@ function Preview({ found }) {
   )
 }
 
-function NotebookResult({ run }) {
-  if (!run.done) {
-    return (
-      <p className="text-sm text-gray-700">
-        The notebook is running in Databricks ({run.state.toLowerCase().replaceAll('_', ' ')}). Serverless start-up can take a minute…{' '}
-        {run.run_page_url && h('a', { href: run.run_page_url, target: '_blank', rel: 'noreferrer', className: 'text-indigo-600 underline' }, 'Open the run')}
-      </p>
-    )
-  }
-  if (!run.ok) {
-    return (
-      <p className="text-sm text-red-600">
-        The notebook run failed: {run.error || run.result}{' '}
-        {run.run_page_url && h('a', { href: run.run_page_url, target: '_blank', rel: 'noreferrer', className: 'underline' }, 'See the run')}
-      </p>
-    )
-  }
-  const out = run.output || {}
-  return (
-    <div className="space-y-1 text-sm text-green-700">
-      <p>
-        Landed {out.rows} rows (plan from {out.plan_from}) and registered <code>{out.bronze_table}</code> for Bronze.
-      </p>
-      <p>
-        {out.pipeline_update_id
-          ? 'The pipeline is now building the Bronze, Silver and Gold tables. Follow it on Pipeline Monitoring.'
-          : 'Run the pipeline from the Bronze page to create the table.'}{' '}
-        {run.run_page_url && h('a', { href: run.run_page_url, target: '_blank', rel: 'noreferrer', className: 'text-indigo-600 underline' }, 'Open the notebook run')}
-      </p>
-    </div>
-  )
-}
-
-export default function ApiSourceCard({ onLanded, pollMs = POLL_MS }) {
+export default function ApiSourceCard({ onLanded, onSaved, pollMs }) {
   const [form, setForm] = useState(EMPTY)
   const [busy, setBusy] = useState('')
   const [found, setFound] = useState(null)
   const [result, setResult] = useState(null)
-  const [run, setRun] = useState(null)
   const [buildTables, setBuildTables] = useState(true)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -100,30 +68,9 @@ export default function ApiSourceCard({ onLanded, pollMs = POLL_MS }) {
     if (key === 'url') setFound(null)
   }
 
-  const landed = useRef(onLanded)
-  useEffect(() => {
-    landed.current = onLanded
-  }, [onLanded])
-
-  const runId = run && !run.done ? run.run_id : null
-  useEffect(() => {
-    if (!runId) return undefined
-    let active = true
-    const timer = setInterval(async () => {
-      try {
-        const latest = await getNotebookRun(runId)
-        if (!active) return
-        setRun(latest)
-        if (latest.done && latest.ok) landed.current?.(latest.output)
-      } catch (e) {
-        if (active) setError(e.message)
-      }
-    }, pollMs)
-    return () => {
-      active = false
-      clearInterval(timer)
-    }
-  }, [runId, pollMs])
+  const notebook = useNotebookRun({ onDone: onLanded, pollMs })
+  const run = notebook.run
+  const runId = notebook.running
 
   const start = async (kind, work) => {
     setBusy(kind)
@@ -150,15 +97,14 @@ export default function ApiSourceCard({ onLanded, pollMs = POLL_MS }) {
 
   const runNotebook = () => start('notebook', async () => {
     setResult(null)
-    setRun(null)
+    notebook.clear()
     const started = await startNotebookRun({ ...form, use_ai: true, run_pipeline: buildTables })
     clearKey()
-    setRun(started)
-    if (started.done && started.ok) onLanded?.(started.output)
+    notebook.start(started)
   })
 
   const fetchNow = () => start('fetch', async () => {
-    setRun(null)
+    notebook.clear()
     setResult(null)
     const landed = await fetchApiSource(form)
     clearKey()
@@ -171,9 +117,13 @@ export default function ApiSourceCard({ onLanded, pollMs = POLL_MS }) {
     setMessage(`Saved key for ${form.source_name} removed.`)
   })
 
+  // The plan that worked (from the preview or a finished run) can be saved for scheduled refreshes
+  const runOut = run?.done && run.ok && !run.output?.skipped ? run.output : null
+  const plan = runOut?.plan || found?.plan || result?.plan || null
+  const planColumns = runOut?.columns || found?.columns || []
   const ready = !busy && form.source_name && form.url
   return (
-    <section className="space-y-4 rounded-lg border bg-white p-4">
+    <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-4">
       <div>
         <h2 className="text-lg font-semibold">Add data from an API</h2>
         <p className="text-sm text-gray-600">
@@ -223,10 +173,11 @@ export default function ApiSourceCard({ onLanded, pollMs = POLL_MS }) {
         instead of our shared server. The notebook is also in your workspace under <code>notebooks/api_to_table</code>,
         to run by hand.
       </p>
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {(error || notebook.error) && <p className="text-sm text-red-600">{error || notebook.error}</p>}
       {message && <p className="text-sm text-gray-700">{message}</p>}
       {found && <Preview found={found} />}
       {run && <NotebookResult run={run} />}
+      {plan && <SaveApiSource form={form} plan={plan} columns={planColumns} onSaved={onSaved} />}
       {result && (
         <p className="text-sm text-green-700">
           Landed {result.rows} rows at <code className="break-all">{result.stored_path}</code>

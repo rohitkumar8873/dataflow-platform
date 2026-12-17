@@ -149,5 +149,8 @@ def delete_source(source_name: str, confirm: str) -> dict:
         f"DELETE FROM {bronze_service.bronze_config_table()} WHERE source_name = :name", {"name": name}
     )
     api_source_service.delete_key(name)  # a saved API key for this source, if any
+    from app.services import api_saved_service
+
+    api_saved_service.remove(name, missing_ok=True)  # saved API settings, and its task in the scheduled job
     return {**check, "deleted_files": len(files), "blockers": [],
             "note": (f"{check['bronze_table']} is removed the next time the pipeline runs." if check["bronze_table"] else "")}

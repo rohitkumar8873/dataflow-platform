@@ -80,6 +80,11 @@ export default function ScheduleCard() {
           <StatusPill data={data} />
         </h2>
         {data?.scheduled && <p className="text-sm text-slate-600">{data.description}</p>}
+        {data?.scheduled && data.api_sources?.length > 0 && (
+          <p className="text-sm text-slate-600">
+            Each run first refreshes {data.api_sources.length} saved API source(s): {data.api_sources.join(', ')}. Manage them on Data Sources.
+          </p>
+        )}
       </div>
 
       {state.loading && <p className="mt-2 text-sm text-slate-400">Reading the schedule…</p>}
