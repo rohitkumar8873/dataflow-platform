@@ -52,9 +52,10 @@ def drafts():
 
 
 @router.post("/images", status_code=201)
-def add_image(file: UploadFile = File(...), kind: str = Form(...), caption: str = Form("", max_length=200)):
+def add_image(file: UploadFile = File(...), kind: str = Form(...), caption: str = Form("", max_length=200),
+              auto_key: str = Form("", max_length=120)):
     data = file.file.read(showcase_service.MAX_IMAGE_BYTES + 1)
-    return showcase_service.add_image(data, kind, caption)
+    return showcase_service.add_image(data, kind, caption, auto_key)
 
 
 @router.delete("/images/{image_id}")

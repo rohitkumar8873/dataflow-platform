@@ -13,11 +13,13 @@ export const getDrafts = () => apiClient.get('/api/showcase/drafts', SLOW).then(
 
 export const getPreview = () => apiClient.get('/api/showcase/preview', SLOW).then((r) => r.data.html)
 
-export function uploadImage(file, kind, caption) {
+// autoKey ('pipeline' or 'dashboard:<name>') marks a picture captured from the app: it replaces the old capture
+export function uploadImage(file, kind, caption, autoKey = '') {
   const body = new FormData()
   body.append('file', file)
   body.append('kind', kind)
   body.append('caption', caption)
+  if (autoKey) body.append('auto_key', autoKey)
   // multipart with the browser's boundary (never send FormData as JSON)
   return apiClient
     .post('/api/showcase/images', body, { ...SLOW, headers: { 'Content-Type': 'multipart/form-data' } })

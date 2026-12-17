@@ -201,3 +201,30 @@ def test_routes_never_return_the_token(store, monkeypatch):
     assert "flowchart LR" in client.get("/api/showcase/drafts").json()["diagrams"]["pipeline"]
     assert client.get("/api/showcase/preview").json()["html"].startswith("<!DOCTYPE html>")
     assert client.put("/api/showcase", json={"sections": {"nope": "x"}}).status_code == 400
+
+
+def test_a_new_capture_replaces_the_old_one(store, monkeypatch):
+    files = FakeFiles()
+    monkeypatch.setattr(sc.databricks_service, "get_workspace_client", lambda: type("W", (), {"files": files})())
+    first = sc.add_image(PNG, "pipeline", "Pipeline", "pipeline")
+    mine = sc.add_image(PNG, "page", "My screenshot")
+    again = sc.add_image(PNG, "pipeline", "Pipeline", "PIPELINE")
+    images = sc.load()["images"]
+    assert [i["id"] for i in images] == [again["id"], mine["id"]]  # same place, old file gone
+    assert again["auto_key"] == "pipeline" and "auto_key" not in mine
+    assert not any(p.endswith(first["file"]) for p in files.saved) and len(files.saved) == 2
+    sc.add_image(PNG, "dashboard", "Dashboard: sales", "dashboard:sales")
+    assert len(sc.load()["images"]) == 3
+    with pytest.raises(ValueError, match="auto_key"):
+        sc.add_image(PNG, "dashboard", "", "dashboard:../x")
+
+
+def test_replacing_a_capture_is_allowed_at_the_image_limit(store, monkeypatch):
+    files = FakeFiles()
+    monkeypatch.setattr(sc.databricks_service, "get_workspace_client", lambda: type("W", (), {"files": files})())
+    sc.add_image(PNG, "pipeline", "", "pipeline")
+    for n in range(sc.MAX_IMAGES - 1):
+        sc.add_image(PNG, "page", f"shot {n}")
+    sc.add_image(PNG, "pipeline", "", "pipeline")  # a replacement, not a 13th image
+    with pytest.raises(ValueError, match="Up to"):
+        sc.add_image(PNG, "dashboard", "", "dashboard:sales")

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
+import CapturePanel from '../components/showcase/CapturePanel'
 import ErrorsEditor from '../components/showcase/ErrorsEditor'
 import ImagesPanel from '../components/showcase/ImagesPanel'
 import PublishPanel from '../components/showcase/PublishPanel'
@@ -14,6 +16,7 @@ const button = 'rounded-md border border-slate-300 px-3 py-2 text-sm font-medium
 // Showcase: a public website about this project, written from its own metadata and your notes
 export default function ShowcasePage() {
   const readOnly = getRole() === 'guest'
+  const projectName = useOutletContext()?.project?.name || 'DataFlow'
   const [saved, setSaved] = useState(null)
   const [sections, setSections] = useState({})
   const [errors, setErrors] = useState([])
@@ -121,6 +124,7 @@ export default function ShowcasePage() {
 
       <section className={card}>
         <h2 className="text-lg font-semibold">3. Images</h2>
+        {!readOnly && <CapturePanel title={projectName} images={saved.images} onChanged={reloadImages} />}
         <ImagesPanel images={saved.images} kinds={saved.image_kinds} readOnly={readOnly} onChanged={reloadImages} />
       </section>
 

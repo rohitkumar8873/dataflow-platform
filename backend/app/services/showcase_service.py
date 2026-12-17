@@ -45,6 +45,7 @@ FIELDS = [
     ("future_improvements", "Future improvements", "One idea per line, starting with '- '."),
 ]
 FIELD_KEYS = [f[0] for f in FIELDS]
+AUTO_KEY_RE = re.compile(r"^(pipeline|dashboard:[a-z0-9_]{1,100})$")  # images captured from the app itself
 VERCEL_NAME_RE = re.compile(r"^[a-z0-9]([a-z0-9._-]{0,98}[a-z0-9])?$")
 
 
@@ -131,7 +132,12 @@ def _image_type(data: bytes) -> str:
     raise ValueError("Images must be PNG, JPG or WebP.")
 
 
-def add_image(data: bytes, kind: str, caption: str) -> dict:
+def add_image(data: bytes, kind: str, caption: str, auto_key: str = "") -> dict:
+    """auto_key marks a picture captured from the app (the pipeline, or one dashboard): a new capture with the
+    same key replaces the old one instead of adding a copy."""
+    auto_key = (auto_key or "").strip().lower()
+    if auto_key and not AUTO_KEY_RE.match(auto_key):
+        raise ValueError("auto_key must be 'pipeline' or 'dashboard:<name>'.")
     if kind not in IMAGE_KINDS:
         raise ValueError(f"Image kind must be one of: {', '.join(IMAGE_KINDS)}.")
     if not data:
@@ -140,15 +146,23 @@ def add_image(data: bytes, kind: str, caption: str) -> dict:
         raise ValueError("Images can be at most 3 MB. Crop or compress it first.")
     ext = _image_type(data)
     store = load()
-    if len(store["images"]) >= MAX_IMAGES:
+    replaced = [i for i in store["images"] if auto_key and i.get("auto_key") == auto_key]
+    if len(store["images"]) - len(replaced) >= MAX_IMAGES:
         raise ValueError(f"Up to {MAX_IMAGES} images. Delete one first.")
     image = {"id": uuid.uuid4().hex[:12], "kind": kind, "caption": _clean_text(caption, 200, "Caption"),
-             "file": "", "size": len(data)}
+             "file": "", "size": len(data), **({"auto_key": auto_key} if auto_key else {})}
     image["file"] = f"{image['id']}.{ext}"
     client = databricks_service.get_workspace_client()
     client.files.create_directory(_image_dir())
     client.files.upload(f"{_image_dir()}/{image['file']}", io.BytesIO(data), overwrite=True)
-    store["images"].append(image)
+    for old in replaced:  # the new file is stored first, so a failed upload never loses the old picture
+        try:
+            client.files.delete(f"{_image_dir()}/{old['file']}")
+        except Exception:  # noqa: BLE001 - already gone; the entry is replaced either way
+            pass
+    position = store["images"].index(replaced[0]) if replaced else len(store["images"])
+    store["images"] = [i for i in store["images"] if i not in replaced]
+    store["images"].insert(min(position, len(store["images"])), image)
     _store(store)
     return image
 

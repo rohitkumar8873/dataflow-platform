@@ -1273,6 +1273,11 @@ export const guideSections = [
         "type": "tip",
         "label": "Cost and safety:",
         "text": "Vercel's Hobby plan is free for personal, non-commercial use, and free-tier limits can change. The token is kept in your Databricks secret scope and is never shown again; Remove token deletes it. Guests can preview and download, but can't save or deploy."
+      },
+      {
+        "type": "tip",
+        "label": "Capture pictures automatically:",
+        "text": "under 3. Images, click \"Capture dashboards and pipeline\". DataFlow draws the Lineage graph and every saved dashboard with its current data as PNG pictures, in your browser, and adds them under Pipeline and Dashboards (marked \"captured\"). Click it again after a change: each new capture replaces the old one, and pictures you uploaded yourself stay. Each chart runs one query on the SQL warehouse, and captures count toward the 12-image limit."
       }
     ]
   },

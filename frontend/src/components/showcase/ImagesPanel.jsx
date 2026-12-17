@@ -71,7 +71,7 @@ export default function ImagesPanel({ images, kinds, readOnly, onChanged }) {
         </div>
       )}
       <p className="text-xs text-slate-500">
-        Tip: on a dashboard, use its PNG download; for pages, take a screenshot. Up to 12 images, 3 MB each.
+        Add any other picture here, such as a page screenshot. Up to 12 images in total (captures included), 3 MB each.
       </p>
       {error && <p className="text-sm text-red-700">{error}</p>}
       {images.length === 0 ? (
@@ -83,6 +83,7 @@ export default function ImagesPanel({ images, kinds, readOnly, onChanged }) {
               <span>
                 <span className="mr-2 rounded bg-slate-100 px-2 py-0.5 text-xs">{kinds[i.kind] || i.kind}</span>
                 {i.caption || i.file}
+                {i.auto_key && <span className="ml-2 text-xs text-indigo-700">captured</span>}
               </span>
               {!readOnly && (
                 <button type="button" disabled={Boolean(busy)} onClick={() => remove(i.id)}

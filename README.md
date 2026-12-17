@@ -339,6 +339,12 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - Every delete checks first (nothing changes), lists what blocks it (including a running pipeline), and asks for the name to be typed again. Guests don't see the delete controls, and the backend refuses their changes.
 - New routes: `GET /api/uploads/{upload_id}/delete-check`, `POST /api/uploads/{upload_id}/delete`, `GET /api/bronze/sources/{name}/delete-check`, `POST /api/bronze/sources/{name}/delete`.
 
+## Phase 34: capture dashboard and pipeline pictures
+
+- **Capture dashboards and pipeline** on the Showcase page draws the Lineage graph and every saved dashboard (with live chart data) off-screen in the browser and turns them into PNG pictures with `html-to-image` (MIT, free). They are added under Pipeline and Dashboards.
+- A capture carries an `auto_key` (`pipeline` or `dashboard:<name>`), so capturing again replaces the old picture in the same place instead of adding a copy. Captures of deleted dashboards are removed; uploaded pictures are never touched.
+- Nothing new runs on the server: the pictures go through the existing `POST /api/showcase/images` (new optional `auto_key` field), with the same PNG check and 3 MB / 12-image limits.
+
 ## Future scope
 
 - Alerts in Slack or Teams, and emails for quality drops and manual runs.
@@ -367,7 +373,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 351 backend tests (1 skipped without PyYAML) and 150 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 353 backend tests (1 skipped without PyYAML) and 152 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.
