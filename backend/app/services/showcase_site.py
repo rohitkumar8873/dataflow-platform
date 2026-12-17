@@ -10,7 +10,9 @@ import re
 import zipfile
 from datetime import datetime, timezone
 
-from app.services import project_info_service, showcase_service as sc
+import json
+
+from app.services import project_info_service, public_ask_service, showcase_service as sc
 
 TOKEN_RE = re.compile(r"(dapi[0-9a-f]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})", re.I)
 MIME = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
@@ -85,7 +87,7 @@ def _gallery(images: list[dict], inline: bool, blobs: dict) -> str:
     return f'<div class="gallery">{"".join(cards)}</div>' if cards else ""
 
 
-def render(data: dict, info: dict, facts: dict, blobs: dict, inline: bool) -> str:
+def render(data: dict, info: dict, facts: dict, blobs: dict, inline: bool, ask: dict | None = None) -> str:
     name = html.escape(info.get("name") or facts["catalog"])
     tagline = html.escape(info.get("tagline") or "")
     sections = data["sections"]
@@ -120,6 +122,8 @@ def render(data: dict, info: dict, facts: dict, blobs: dict, inline: bool) -> st
             gallery = _gallery(by_kind("dashboard"), inline, blobs)
             if gallery:
                 parts.append(f'<article class="card wide reveal"><h3>Dashboards</h3>{gallery}</article>')
+        if anchor == "results" and ask:
+            parts.append(_ask_card(ask))
         if anchor == "build":
             gallery = _gallery(by_kind("page", "other"), inline, blobs)
             if gallery:
@@ -142,7 +146,26 @@ def render(data: dict, info: dict, facts: dict, blobs: dict, inline: bool) -> st
     agenda = html.escape(sections.get("agenda", "").split("\n")[0]) if sections.get("agenda") else ""
     built = datetime.now(timezone.utc).strftime("%d %b %Y")
     return PAGE.format(name=name, tagline=tagline, agenda=agenda, stats=stats, nav="".join(nav),
-                       body="".join(blocks), built=built, catalog=html.escape(facts["catalog"]))
+                       body="".join(blocks), built=built, catalog=html.escape(facts["catalog"]),
+                       ask_css=ASK_CSS if ask else "", ask_cta='<a class="ghost" href="#ask">Ask the data</a>' if ask else "", ask_script=_ask_script(ask) if ask else "")
+
+
+def _ask_card(ask: dict) -> str:
+    chips = "".join(f'<span class="chip">{html.escape(t)}</span>' for t in ask["tables"])
+    ideas = "".join(f'<button type="button" class="idea">{html.escape(q)}</button>' for q in ask.get("examples") or [])
+    return ('<article class="card wide reveal" id="ask"><h3>Ask the data</h3>'
+            '<p>Ask a question in plain English. AI writes a read-only query on these summary tables and draws the '
+            f'answer. Each answer is added to the dashboard below.</p><div class="chips">{chips}</div>'
+            '<form class="askform" id="askform" autocomplete="off"><input id="askq" maxlength="300" '
+            'placeholder="e.g. Which region has the highest revenue?" aria-label="Your question">'
+            '<button type="button" id="askgo">Ask</button></form>'
+            f'<div class="ideas">{ideas}</div><p class="askmsg" id="askmsg" role="status"></p>'
+            '<div class="answers" id="answers"></div></article>')
+
+
+def _ask_script(ask: dict) -> str:
+    config = json.dumps({"api": ask["api"], "catalog": ask["catalog"], "token": ask["token"]}).replace("<", "\\u003c")
+    return f'<script id="ask-config" type="application/json">{config}</script>' + ASK_SCRIPT
 
 
 def _blobs(images: list[dict]) -> dict:
@@ -155,29 +178,40 @@ def _blobs(images: list[dict]) -> dict:
     return blobs
 
 
-def build(inline: bool) -> tuple[str, dict]:
-    """(index.html, {img/file: bytes}). inline=True puts the images inside the page (for the in-app preview)."""
+def _ask(api_url: str) -> dict | None:
+    if not api_url:
+        return None
+    try:
+        config = public_ask_service.site_config()
+    except Exception:  # noqa: BLE001 - the question box is optional; the rest of the site still builds
+        return None
+    return {**config, "api": api_url.rstrip("/")} if config else None
+
+
+def build(inline: bool, api_url: str = "") -> tuple[str, dict]:
+    """(index.html, {img/file: bytes}). inline=True puts the images inside the page (for the in-app preview).
+    api_url is this API's public address, for the "Ask the data" box (left out when it is off)."""
     data = sc.load()
     info = project_info_service.get_info()
     facts = sc.facts()
     blobs = _blobs(data["images"])
-    page = render(data, info, facts, blobs, inline)
+    page = render(data, info, facts, blobs, inline, _ask(api_url))
     if TOKEN_RE.search(page):
         raise ValueError("Stopped: the site text contains something that looks like a token. Remove it and save.")
     files = {} if inline else {f"img/{i['file']}": blobs[i["id"]] for i in data["images"] if i["id"] in blobs}
     return page, files
 
 
-def site_files() -> dict[str, bytes]:
-    page, images = build(inline=False)
+def site_files(api_url: str = "") -> dict[str, bytes]:
+    page, images = build(inline=False, api_url=api_url)
     readme = ("# Project showcase\n\nA static website made by DataFlow. Open index.html, or host this folder anywhere "
               "for free: drag it into vercel.com/new, run `npx vercel deploy --prod` inside it, or push it to a "
               "GitHub repository and turn on GitHub Pages.\n")
     return {"index.html": page.encode(), "README.md": readme.encode(), **images}
 
 
-def build_zip() -> tuple[bytes, str]:
-    files = site_files()
+def build_zip(api_url: str = "") -> tuple[bytes, str]:
+    files = site_files(api_url)
     slug = re.sub(r"[^a-z0-9]+", "-", (project_info_service.get_info().get("name") or "project").lower()).strip("-")
     folder = f"{slug or 'project'}-showcase"
     buffer = io.BytesIO()
@@ -253,6 +287,7 @@ section h2 {{ font-size:28px; margin:0 0 16px; }}
 footer {{ border-top:1px solid var(--line); color:var(--muted); font-size:14px; text-align:center; padding:24px; }}
 .top-btn {{ position:fixed; right:18px; bottom:18px; border:none; background:var(--accent); color:#fff; width:42px; height:42px; border-radius:50%; font-size:18px; cursor:pointer; opacity:0; transition:opacity .3s; }}
 .top-btn.show {{ opacity:1; }}
+{ask_css}
 @media (prefers-reduced-motion: reduce) {{ .reveal {{ opacity:1; transform:none; transition:none; }} html {{ scroll-behavior:auto; }} }}
 </style>
 </head>
@@ -263,7 +298,7 @@ footer {{ border-top:1px solid var(--line); color:var(--muted); font-size:14px; 
 <h1>{name}</h1>
 <p class="tag">{tagline}</p>
 <p class="lead">{agenda}</p>
-<div class="cta"><a class="primary" href="#solution">How it works</a><a class="ghost" href="#architecture">Architecture</a></div>
+<div class="cta"><a class="primary" href="#solution">How it works</a><a class="ghost" href="#architecture">Architecture</a>{ask_cta}</div>
 <div class="stats">{stats}</div>
 </div>
 <main>{body}</main>
@@ -326,6 +361,112 @@ try {{
 }}
 if (first) window.showTab(first.dataset.tab);
 </script>
+{ask_script}
 </body>
 </html>
 """
+
+# The "Ask the data" box. Plain JavaScript: answers are drawn with SVG built from DOM nodes and textContent,
+# never innerHTML, so nothing a visitor or the data says can run as code on the page.
+ASK_CSS = """
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
+.chip { background:var(--soft); color:var(--accent); border-radius:999px; padding:2px 10px; font-size:13px; }
+.askform { display:flex; gap:8px; margin:12px 0 8px; }
+.askform input { flex:1; min-width:0; border:1px solid var(--line); background:var(--bg); color:var(--text); border-radius:10px; padding:10px 12px; font:inherit; }
+.askform button { background:var(--accent); color:#fff; border:none; border-radius:10px; padding:10px 18px; font-weight:600; cursor:pointer; }
+.askform button:disabled { opacity:.6; cursor:wait; }
+.ideas { display:flex; flex-wrap:wrap; gap:6px; }
+.idea { border:1px dashed var(--line); background:transparent; color:var(--muted); border-radius:999px; padding:4px 12px; font-size:13px; cursor:pointer; }
+.idea:hover { color:var(--accent); border-color:var(--accent); }
+.askmsg { min-height:1.4em; color:var(--muted); font-size:14px; }
+.askmsg.bad { color:#dc2626; }
+.answers { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:14px; margin-top:8px; }
+.answer { border:1px solid var(--line); border-radius:14px; padding:14px 16px; background:var(--bg); position:relative; }
+.answer h4 { margin:0 26px 8px 0; font-size:15px; }
+#ask { scroll-margin-top:72px; }
+.answer .x { position:absolute; top:8px; right:10px; border:none; background:none; color:var(--muted); cursor:pointer; font-size:18px; }
+.answer .kpi { font-size:40px; font-weight:700; color:var(--accent); margin:8px 0 0; }
+.answer .kpil { color:var(--muted); font-size:13px; }
+.answer svg { width:100%; height:auto; display:block; }
+.answer svg text { fill:var(--muted); font-size:11px; }
+.answer details { margin-top:8px; font-size:13px; color:var(--muted); }
+.answer pre { white-space:pre-wrap; word-break:break-word; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px; }
+.answer table { border-collapse:collapse; width:100%; font-size:13px; }
+.answer th, .answer td { border-bottom:1px solid var(--line); padding:4px 6px; text-align:left; }
+.tablewrap { max-height:260px; overflow:auto; }
+"""
+
+ASK_SCRIPT = """<script>
+(function () {
+  var cfg = JSON.parse(document.getElementById('ask-config').textContent);
+  var form = document.getElementById('askform'), q = document.getElementById('askq'), go = document.getElementById('askgo');
+  var msg = document.getElementById('askmsg'), list = document.getElementById('answers');
+  var SVG = 'http://www.w3.org/2000/svg';
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function sv(tag, attrs) { var e = document.createElementNS(SVG, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+  function fmt(v) { var n = Number(v); if (!isFinite(n)) return String(v); return Math.abs(n) >= 1000 ? n.toLocaleString(undefined, { maximumFractionDigits: 0 }) : String(Math.round(n * 100) / 100); }
+  function say(text, bad) { msg.textContent = text; msg.className = 'askmsg' + (bad ? ' bad' : ''); }
+  function table(cols, rows) {
+    var wrap = el('div', 'tablewrap'), t = el('table'), head = el('tr');
+    cols.forEach(function (c) { head.appendChild(el('th', '', c)); }); t.appendChild(head);
+    rows.forEach(function (r) { var tr = el('tr'); cols.forEach(function (c) { tr.appendChild(el('td', '', r[c] === null ? '' : fmt(r[c]))); }); t.appendChild(tr); });
+    wrap.appendChild(t); return wrap;
+  }
+  function bars(rows, label, value) {
+    var w = 460, rowH = 26, left = 120, max = Math.max.apply(null, rows.map(function (r) { return Math.abs(Number(r[value])) || 0; })) || 1;
+    var s = sv('svg', { viewBox: '0 0 ' + w + ' ' + (rows.length * rowH + 6), role: 'img' });
+    rows.forEach(function (r, i) {
+      var y = i * rowH + 4, len = Math.max(2, (Math.abs(Number(r[value])) || 0) / max * (w - left - 70));
+      var name = sv('text', { x: left - 6, y: y + 15, 'text-anchor': 'end' }); name.textContent = String(r[label] === null ? 'null' : r[label]).slice(0, 18); s.appendChild(name);
+      s.appendChild(sv('rect', { x: left, y: y + 3, width: len, height: rowH - 9, rx: 4, fill: 'var(--accent)' }));
+      var val = sv('text', { x: left + len + 6, y: y + 15 }); val.textContent = fmt(r[value]); s.appendChild(val);
+    });
+    return s;
+  }
+  function line(rows, label, value) {
+    var w = 460, h = 200, pad = 34, data = rows.slice().sort(function (a, b) { return String(a[label]) < String(b[label]) ? -1 : 1; });
+    var nums = data.map(function (r) { return Number(r[value]) || 0; });
+    var lo = Math.min.apply(null, nums.concat(0)), hi = Math.max.apply(null, nums) || 1;
+    var x = function (i) { return pad + (data.length < 2 ? (w - 2 * pad) / 2 : i * (w - 2 * pad) / (data.length - 1)); };
+    var y = function (v) { return h - pad - (v - lo) / ((hi - lo) || 1) * (h - 2 * pad); };
+    var s = sv('svg', { viewBox: '0 0 ' + w + ' ' + h, role: 'img' });
+    s.appendChild(sv('line', { x1: pad, y1: h - pad, x2: w - pad, y2: h - pad, stroke: 'var(--line)' }));
+    s.appendChild(sv('polyline', { points: nums.map(function (v, i) { return x(i) + ',' + y(v); }).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2 }));
+    nums.forEach(function (v, i) { s.appendChild(sv('circle', { cx: x(i), cy: y(v), r: 3, fill: 'var(--accent)' })); });
+    [[0, 'start'], [data.length - 1, 'end']].forEach(function (p) {
+      if (!data[p[0]]) return; var t = sv('text', { x: x(p[0]), y: h - 10, 'text-anchor': p[1] }); t.textContent = String(data[p[0]][label]).slice(0, 10); s.appendChild(t);
+    });
+    var top = sv('text', { x: 4, y: y(hi) + 4 }); top.textContent = fmt(hi); s.appendChild(top);
+    return s;
+  }
+  function show(a) {
+    var card = el('div', 'answer'), close = el('button', 'x', '×');
+    close.type = 'button'; close.setAttribute('aria-label', 'Remove this answer'); close.onclick = function () { card.remove(); };
+    card.appendChild(close); card.appendChild(el('h4', '', a.question));
+    var c = a.chart || { type: 'table' };
+    if (!a.rows.length) card.appendChild(el('p', '', 'No rows matched.'));
+    else if (c.type === 'kpi') { card.appendChild(el('p', 'kpi', fmt(a.rows[0][c.value]))); card.appendChild(el('p', 'kpil', c.value)); }
+    else if (c.type === 'bar') card.appendChild(bars(a.rows, c.label, c.value));
+    else if (c.type === 'line') card.appendChild(line(a.rows, c.label, c.value));
+    else card.appendChild(table(a.columns, a.rows));
+    if (a.rows.length && c.type !== 'table') { var d = el('details'); d.appendChild(el('summary', '', 'Table')); d.appendChild(table(a.columns, a.rows)); card.appendChild(d); }
+    var sql = el('details'); sql.appendChild(el('summary', '', 'SQL')); sql.appendChild(el('pre', '', a.sql)); card.appendChild(sql);
+    list.insertBefore(card, list.firstChild);
+  }
+  function ask(text) {
+    text = text.trim(); if (text.length < 3) { say('Type a question first.', true); return; }
+    go.disabled = true; say('Thinking… The first question can take up to a minute while the server wakes up.');
+    fetch(cfg.api + '/api/public/ask/' + encodeURIComponent(cfg.catalog), {
+      method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token: cfg.token, question: text })
+    }).then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
+      .then(function (r) { if (!r.ok) throw new Error(r.body.detail || 'That did not work.'); show(r.body); say(''); q.value = ''; })
+      .catch(function (e) { say(e.message === 'Failed to fetch' ? 'The server could not be reached. Try again in a minute.' : e.message, true); })
+      .then(function () { go.disabled = false; });
+  }
+  // Click and Enter instead of a form submit, so it also works in the sandboxed in-app preview
+  form.addEventListener('submit', function (e) { e.preventDefault(); });
+  go.addEventListener('click', function () { ask(q.value); });
+  q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ask(q.value); } });
+  document.querySelectorAll('.idea').forEach(function (b) { b.onclick = function () { q.value = b.textContent; ask(b.textContent); }; });
+})();
+</script>"""

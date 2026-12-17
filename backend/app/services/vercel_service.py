@@ -62,13 +62,13 @@ def _upload(token: str, content: bytes) -> str:
     return digest
 
 
-def deploy(project: str | None = None) -> dict:
+def deploy(project: str | None = None, api_url: str = "") -> dict:
     token = github_service._get("vercel_token")
     if not token:
         raise ValueError("Connect Vercel first: paste a token and a project name.")
     data = showcase_service.load()
     project = showcase_service.check_vercel_name(project or data["vercel_project"])
-    files = showcase_site.site_files()
+    files = showcase_site.site_files(api_url)
     refs = [{"file": path, "sha": _upload(token, content), "size": len(content)} for path, content in files.items()]
     created = _call("POST", "/v13/deployments?skipAutoDetectionConfirmation=1", token, json={
         "name": project, "project": project, "target": "production", "files": refs,

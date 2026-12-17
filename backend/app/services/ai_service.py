@@ -55,14 +55,18 @@ def scoped_context(table: str) -> str:
     raise ValueError(f"{table} is not one of the Silver or Gold tables the assistant can see. Pick one from the list.")
 
 
-def check_scope(sql: str, table: str) -> None:
-    """Every real table the SQL reads must be the chosen one (CTE names have no schema, so they're skipped)."""
-    used = {
+def tables_read(sql: str) -> set[str]:
+    """Every real table the SQL reads (CTE names have no schema, so they're skipped)."""
+    return {
         ".".join(part for part in (t.catalog, t.db, t.name) if part).lower()
         for t in sqlglot.parse_one(sql, read="databricks").find_all(exp.Table)
         if t.db
     }
-    others = used - {table.strip().lower()}
+
+
+def check_scope(sql: str, table: str) -> None:
+    """Every real table the SQL reads must be the chosen one."""
+    others = tables_read(sql) - {table.strip().lower()}
     if others:
         raise ValueError(f"The query reads {', '.join(sorted(others))}, but you asked about {table} only.")
 
@@ -93,11 +97,11 @@ def _strip_fences(text: str) -> str:
     return (match.group(1) if match else text).strip()
 
 
-def generate_sql(question: str, table: str | None = None) -> str:
+def generate_sql(question: str, table: str | None = None, context: str | None = None) -> str:
     s = get_settings()
-    tables = scoped_context(table) if table else schema_context()
+    tables = context or (scoped_context(table) if table else schema_context())
     prompt = SYSTEM_PROMPT.format(tables=tables, max_rows=s.ai_max_rows)
-    if table:
+    if table and not context:
         prompt += f"\n- The user chose ONE table: use only {table_name(tables)}. If the question needs any other table, return exactly: CANNOT_ANSWER"
     response = databricks_service.get_workspace_client().serving_endpoints.query(
         name=s.ai_model_endpoint,
@@ -132,3 +136,24 @@ def ask(question: str, table: str | None = None) -> dict:
         first_line = str(exc).splitlines()[0][:300]
         raise ValueError(f"The query failed or took longer than {s.ai_query_timeout_seconds}s: {first_line}") from exc
     return {"question": question, "table": table, "generated_sql": generated, "sql": safe_sql, **result}
+
+
+# ---------- Public questions from the showcase website: only the Gold tables the owner picked ----------
+def ask_gold(question: str, gold_names: list[str], max_rows: int) -> dict:
+    """Like ask(), but the model sees and the SQL may read only the listed Gold tables."""
+    s = get_settings()
+    allowed = {f"{s.databricks_catalog}.{s.databricks_gold_schema}.{n}".lower() for n in gold_names}
+    lines = [line for line in schema_context().splitlines() if table_name(line).lower() in allowed]
+    if not lines:
+        raise ValueError("None of the shared tables is built yet.")
+    generated = generate_sql(question, context="\n".join(lines))
+    safe_sql = check_sql(generated, catalog=s.databricks_catalog, allowed_schemas={s.databricks_gold_schema},
+                         max_rows=max_rows)
+    others = tables_read(safe_sql) - allowed
+    if others:
+        raise ValueError("That question needs data that isn't shared here.")
+    try:
+        result = databricks_service.run_query_with_timeout(safe_sql, s.ai_query_timeout_seconds, max_rows)
+    except SqlError as exc:
+        raise ValueError(f"The query failed or took longer than {s.ai_query_timeout_seconds}s.") from exc
+    return {"sql": safe_sql, **result}

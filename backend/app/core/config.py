@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     environment: str = "development"
     cors_origins: str = "http://localhost:5173"
+    # Public address of this API, written into the showcase site for its question box.
+    # Empty: taken from the request (Render sends X-Forwarded-Proto, so it is https there).
+    public_api_url: str = ""
     
     # Simple login (Phase 12). Empty APP_PASSWORD = login switched off (local dev).
     app_password: str = ""

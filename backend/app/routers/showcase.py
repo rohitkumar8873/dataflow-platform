@@ -1,8 +1,9 @@
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, SecretStr
 
-from app.services import project_info_service, showcase_service, showcase_site, vercel_service
+from app.core.config import get_settings
+from app.services import project_info_service, public_ask_service, showcase_service, showcase_site, vercel_service
 
 router = APIRouter(prefix="/api/showcase", tags=["showcase"])
 
@@ -21,6 +22,20 @@ class TextsRequest(BaseModel):
 class VercelConnect(BaseModel):
     token: SecretStr  # hidden in errors and logs; stored only in the Databricks secret scope
     project: str = Field(..., min_length=1, max_length=100)
+
+
+class AskSettings(BaseModel):
+    tables: list[str] = Field(..., min_length=1, max_length=public_ask_service.MAX_TABLES)
+    daily_limit: int = Field(100, ge=public_ask_service.DAILY_LIMITS[0], le=public_ask_service.DAILY_LIMITS[1])
+
+
+def _api_url(request: Request) -> str:
+    """This API's public address for the site's question box (PUBLIC_API_URL, else the address it was called on)."""
+    configured = get_settings().public_api_url.strip()
+    if configured:
+        return configured
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+    return f"{proto}://{request.headers.get('host', request.url.netloc)}"
 
 
 class DeployRequest(BaseModel):
@@ -64,14 +79,14 @@ def delete_image(image_id: str):
 
 
 @router.get("/preview")
-def preview():
-    page, _ = showcase_site.build(inline=True)
+def preview(request: Request):
+    page, _ = showcase_site.build(inline=True, api_url=_api_url(request))
     return {"html": page}
 
 
 @router.get("/zip")
-def download_zip():
-    archive, filename = showcase_site.build_zip()
+def download_zip(request: Request):
+    archive, filename = showcase_site.build_zip(_api_url(request))
     return Response(archive, media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
@@ -92,5 +107,28 @@ def vercel_disconnect():
 
 
 @router.post("/deploy")
-def deploy(body: DeployRequest):
-    return vercel_service.deploy(body.project)
+def deploy(body: DeployRequest, request: Request):
+    return vercel_service.deploy(body.project, _api_url(request))
+
+
+# ---------- "Ask the data" box on the site ----------
+@router.get("/ask")
+def ask_settings():
+    return public_ask_service.settings()
+
+
+@router.put("/ask")
+def ask_enable(body: AskSettings):
+    """Turns the question box on (or changes its tables and limit). Deploy the site again to show it."""
+    return public_ask_service.enable(body.tables, body.daily_limit)
+
+
+@router.post("/ask/rotate")
+def ask_rotate():
+    return public_ask_service.rotate()
+
+
+@router.delete("/ask")
+def ask_disable():
+    """Off at once: the deployed site's box answers 'switched off' until it is turned on and deployed again."""
+    return public_ask_service.disable()

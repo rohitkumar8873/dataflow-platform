@@ -345,6 +345,15 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - A capture carries an `auto_key` (`pipeline` or `dashboard:<name>`), so capturing again replaces the old picture in the same place instead of adding a copy. Captures of deleted dashboards are removed; uploaded pictures are never touched.
 - Nothing new runs on the server: the pictures go through the existing `POST /api/showcase/images` (new optional `auto_key` field), with the same PNG check and 3 MB / 12-image limits.
 
+## Phase 35: "Ask the data" on the showcase website
+
+- **Showcase site → 5. Ask the data:** tick the Gold tables visitors may ask about, set a daily limit (10 to 500), turn it on, then deploy the site again. The site gets an **Ask the data** box: a visitor's question goes to `POST /api/public/ask/{catalog}`, AI writes one SELECT on the shared tables only, and the answer is drawn as a number, bar chart, line chart or table. Each answer is added to a small dashboard on the page.
+- **Its own key:** a random token that can only ask questions. Its SHA-256 hash is in `metadata.project_info`, and the token itself is in the Databricks secret scope so the site can be rebuilt. **Make a new key** stops the old one, and **Turn off** stops the box at once.
+- **Locked down:** the model sees only the shared Gold tables, and the SQL may read only them (Silver is never reachable). The same read-only check as the assistant applies, plus at most 100 rows, the AI query timeout, 4 questions a minute and 30 a day per visitor, and the daily limit for the whole site. The counters are in memory and restart with the backend. Errors never show stack traces.
+- **No CORS changes:** the site sends a plain-text POST (no preflight), and only this route answers with `Access-Control-Allow-Origin: *`. No cookies or credentials are involved.
+- **Cost:** each question uses the Databricks AI model endpoint and the SQL warehouse. That counts toward the Free Edition daily usage limit, or is billed on a paid workspace. Render's free plan sleeps when idle, so the first question can take up to a minute.
+- The site gets the API address from `PUBLIC_API_URL` if it's set, otherwise from the address the app called.
+
 ## Future scope
 
 - Alerts in Slack or Teams, and emails for quality drops and manual runs.
@@ -373,7 +382,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 353 backend tests (1 skipped without PyYAML) and 152 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 366 backend tests (1 skipped without PyYAML) and 155 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.

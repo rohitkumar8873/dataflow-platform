@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import AskPanel from '../components/showcase/AskPanel'
 import CapturePanel from '../components/showcase/CapturePanel'
 import ErrorsEditor from '../components/showcase/ErrorsEditor'
 import ImagesPanel from '../components/showcase/ImagesPanel'
@@ -149,7 +150,12 @@ export default function ShowcasePage() {
       </section>
 
       <section className={card}>
-        <h2 className="text-lg font-semibold">5. Publish</h2>
+        <h2 className="text-lg font-semibold">5. Ask the data (AI on the site)</h2>
+        <AskPanel readOnly={readOnly} />
+      </section>
+
+      <section className={card}>
+        <h2 className="text-lg font-semibold">6. Publish</h2>
         <PublishPanel readOnly={readOnly} dirty={dirty} />
       </section>
 

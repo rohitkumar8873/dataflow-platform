@@ -1278,6 +1278,16 @@ export const guideSections = [
         "type": "tip",
         "label": "Capture pictures automatically:",
         "text": "under 3. Images, click \"Capture dashboards and pipeline\". DataFlow draws the Lineage graph and every saved dashboard with its current data as PNG pictures, in your browser, and adds them under Pipeline and Dashboards (marked \"captured\"). Click it again after a change: each new capture replaces the old one, and pictures you uploaded yourself stay. Each chart runs one query on the SQL warehouse, and captures count toward the 12-image limit."
+      },
+      {
+        "type": "tip",
+        "label": "Let visitors ask the data:",
+        "text": "in 5. Ask the data, tick the Gold tables visitors may ask about, set a daily limit and click \"Turn on\", then deploy the site again. The site gets an \"Ask the data\" box under Results: a visitor types a question, AI writes one read-only query on those tables only, and the answer appears as a number, bar chart, line chart or table. Each answer is added to a small dashboard on the page. Answers use live data, so new data shows without a redeploy. \"Make a new key\" stops the old site key (deploy again after it), and \"Turn off\" stops the box at once."
+      },
+      {
+        "type": "tip",
+        "label": "Cost:",
+        "text": "every visitor question calls your Databricks AI model endpoint and runs one query on your SQL warehouse. On Free Edition this counts toward the daily usage limit; on a paid workspace it is billed. Keep the daily limit low. Each visitor can also ask at most 4 questions a minute and 30 a day. The limits restart when the backend restarts. On Render's free plan the first question after a quiet spell can take up to a minute while the server wakes up."
       }
     ]
   },

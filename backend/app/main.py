@@ -20,6 +20,7 @@ from app.routers import alerts as alerts_router
 from app.routers import shares as shares_router
 from app.routers import project as project_router
 from app.routers import showcase as showcase_router
+from app.routers import public_ask as public_ask_router
 
 settings = get_settings()
 setup_logging()
@@ -68,6 +69,7 @@ app.include_router(project_router.router, dependencies=protected)
 app.include_router(showcase_router.router, dependencies=protected)
 app.include_router(shares_router.router)  # carries its own require_auth
 app.include_router(shares_router.public_router)  # no login: the link's token is the key
+app.include_router(public_ask_router.router)  # no login: the showcase site's ask token is the key
 
 logger.info(
     "%s v%s started (environment=%s, login=%s)",

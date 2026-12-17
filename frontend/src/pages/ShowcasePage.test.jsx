@@ -16,6 +16,10 @@ vi.mock('../services/showcaseService', () => ({
   disconnectVercel: vi.fn(),
   deploySite: vi.fn(),
   downloadSiteZip: vi.fn(),
+  getAskSettings: vi.fn(() => new Promise(() => {})), // the Ask panel has its own tests
+  saveAskSettings: vi.fn(),
+  rotateAskKey: vi.fn(),
+  turnOffAsk: vi.fn(),
 }))
 
 const stored = {

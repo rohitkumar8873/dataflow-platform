@@ -49,3 +49,10 @@ export async function downloadSiteZip() {
   link.click()
   URL.revokeObjectURL(url)
 }
+
+// "Ask the data" box on the site: settings only; its key stays on the backend and goes only into the built site
+export const getAskSettings = () => apiClient.get('/api/showcase/ask', SLOW).then((r) => r.data)
+export const saveAskSettings = (tables, dailyLimit) =>
+  apiClient.put('/api/showcase/ask', { tables, daily_limit: dailyLimit }, SLOW).then((r) => r.data)
+export const rotateAskKey = () => apiClient.post('/api/showcase/ask/rotate', {}, SLOW).then((r) => r.data)
+export const turnOffAsk = () => apiClient.delete('/api/showcase/ask', SLOW).then((r) => r.data)
