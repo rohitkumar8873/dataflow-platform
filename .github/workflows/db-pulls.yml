@@ -1,0 +1,54 @@
+# Scheduled database pulls. Every hour GitHub calls the DataFlow backend, which pulls each saved database source
+# that is due (its "refresh every N hours" has passed), lands the new rows in the landing volume and starts the
+# pipeline once so Bronze, Silver and Gold refresh.
+#
+# Why GitHub Actions and not a Databricks job: Databricks Free Edition notebooks can only reach a short list of
+# trusted sites, so they can't connect to your database. The backend on Render can.
+#
+# Setup (GitHub -> Settings -> Secrets and variables -> Actions):
+#   DATAFLOW_API_URL      e.g. https://dataflow-platform.onrender.com
+#   DATAFLOW_CRON_SECRET  the same long random value as CRON_SECRET in Render's environment (32+ characters)
+# Without them this workflow does nothing. Database logins never come here: they stay in Databricks secrets.
+name: Database pulls
+
+on:
+  schedule:
+    - cron: '5 * * * *' # hourly, at :05 (GitHub may start it a few minutes late)
+  workflow_dispatch: # "Run workflow" button for a pull right now
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-pulls
+  cancel-in-progress: false # never two runs at once
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      API: ${{ secrets.DATAFLOW_API_URL }}
+      SECRET: ${{ secrets.DATAFLOW_CRON_SECRET }}
+    steps:
+      - name: Skip (secrets not set)
+        if: env.API == '' || env.SECRET == ''
+        run: echo "DATAFLOW_API_URL / DATAFLOW_CRON_SECRET are not set - skipping scheduled database pulls"
+      - name: Wake the backend (Render's free plan sleeps)
+        if: env.API != '' && env.SECRET != ''
+        run: curl -sS --retry 6 --retry-delay 20 --retry-all-errors --max-time 90 "$API/api/health" > /dev/null
+      - name: Pull the sources that are due
+        if: env.API != '' && env.SECRET != ''
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 1500 -X POST -H "X-DataFlow-Cron: $SECRET" "$API/api/cron/db-pulls" | tee result.json
+          echo
+          python3 - <<'EOF'
+          import json
+          r = json.load(open("result.json"))
+          for p in r["pulled"]:
+              print(f"{p['source_name']}: {p['rows']} rows" if p["ok"] else f"{p['source_name']}: FAILED {p['error']}")
+          print(f"{r['rows']} rows landed; pipeline update: {r['pipeline_update_id'] or 'not started'} {r['pipeline_note']}")
+          if r["failed"]:
+              raise SystemExit(f"{r['failed']} source(s) failed")  # a red run, so GitHub emails you
+          EOF

@@ -9,6 +9,8 @@ import ApiSourceCard from '../components/sources/ApiSourceCard'
 import DeleteSourcePanel from '../components/sources/DeleteSourcePanel'
 import SavedApiSources from '../components/sources/SavedApiSources'
 import ApiHelpPanel from '../components/sources/ApiHelpPanel'
+import DbSourceCard from '../components/sources/DbSourceCard'
+import SavedDbSources from '../components/sources/SavedDbSources'
 import { getRole } from '../services/authToken'
 
 const buttonClass =
@@ -73,6 +75,7 @@ function DataSourcesPage() {
   const [selected, setSelected] = useState(null)
   const [deleted, setDeleted] = useState(null)
   const [savedVersion, setSavedVersion] = useState(0)
+  const [dbVersion, setDbVersion] = useState(0)
   const selectedSource = data?.find((s) => s.source_name === selected)
   const onDeleted = (result) => {
     setDeleted(result)
@@ -85,6 +88,8 @@ function DataSourcesPage() {
       <ApiHelpPanel />
       <ApiSourceCard onLanded={reload} onSaved={() => setSavedVersion((v) => v + 1)} />
       <SavedApiSources version={savedVersion} canEdit={getRole() !== 'guest'} onRefreshed={reload} />
+      {getRole() !== 'guest' && <DbSourceCard onSaved={() => { setDbVersion((v) => v + 1); reload() }} />}
+      <SavedDbSources version={dbVersion} canEdit={getRole() !== 'guest'} onRefreshed={reload} />
       <Card
         title="Data sources"
         action={

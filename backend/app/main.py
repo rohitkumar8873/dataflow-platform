@@ -24,6 +24,7 @@ from app.routers import public_ask as public_ask_router
 from app.routers import public_live as public_live_router
 from app.routers import bi as bi_router
 from app.routers import public_bi as public_bi_router
+from app.routers import db_sources as db_sources_router
 
 settings = get_settings()
 setup_logging()
@@ -55,6 +56,7 @@ app.include_router(databricks.router, dependencies=protected)
 app.include_router(uploads.router, dependencies=protected)
 app.include_router(sources.router, dependencies=protected)
 app.include_router(api_sources_router.router, dependencies=protected)
+app.include_router(db_sources_router.router, dependencies=protected)
 app.include_router(github_router.router, dependencies=protected)
 app.include_router(bronze.router, dependencies=protected)
 app.include_router(setup_router.router, dependencies=protected)
@@ -76,6 +78,7 @@ app.include_router(shares_router.public_router)  # no login: the link's token is
 app.include_router(public_ask_router.router)  # no login: the showcase site's ask token is the key
 app.include_router(public_live_router.router)  # no login: the showcase site's live token is the key
 app.include_router(public_bi_router.router)  # no login: one-hour tokens for dashboards ticked 'on site' only
+app.include_router(db_sources_router.cron_router)  # no login: the CRON_SECRET header is the key
 
 logger.info(
     "%s v%s started (environment=%s, login=%s)",

@@ -69,12 +69,13 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - Guest (read-only) and connect-your-own-workspace logins.
 - AI-suggested Silver/Gold configs, and AI questions scoped to one table.
 - An HTTPS API source connector with keys in Databricks secrets.
+- Database connectors (PostgreSQL, MySQL, MariaDB, SQL Server): read-only pulls of a table into the landing volume and Bronze, by hand or on a schedule, with logins in Databricks secrets.
 - Databricks Asset Bundle and full project export, push to GitHub, and CD with GitHub Actions.
 - AI Pipeline Builder: one file (CSV, Excel, JSON or Parquet) becomes Bronze, Silver, Gold and a dashboard from one AI plan and one Build click.
 
 ### Out of scope (current version)
 - Full multi-user accounts with saved per-user permissions (today there are admin, guest and connect-your-own-workspace logins).
-- Streaming / real-time sources, CDC, and database connectors.
+- Streaming / real-time sources and CDC (database connectors pull in batches, at most hourly).
 - Writing data back to source systems.
 - Production SLAs: free tiers sleep, and there are cold starts.
 
@@ -369,6 +370,37 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **One-time setup in Databricks:** create the service principal (Databricks SQL access plus an OAuth secret), share the dashboard with it (CAN RUN), and under Settings → Security → Embed dashboards allow the app's and the site's domains.
 - **Cost:** free on Databricks Free Edition. Each view runs the dashboard's queries on the SQL warehouse, which counts toward the Free Edition daily usage limit. Power BI (Publish to web needs Pro, $14/user/month) and Qlik Cloud (from $300/month; public viewing only on Premium) were left out on purpose.
 
+## Phase 39: database connectors (PostgreSQL, MySQL, MariaDB, SQL Server)
+
+- **Data Sources → Add data from a database:** pick the type, enter host, port, database, a read-only user and its password, then **Connect and list tables**. Choose a table or view to see its first 10 rows and column types, pick **New rows by** (an id or `updated_at` that only grows, or none for a full copy) and **Refresh** (every 1 to 24 hours), then **Save and pull now**. The rows land in `landing/raw_files/<source>/YYYY/MM/DD/` as **Parquet** (decimals, dates and timestamps keep their types), the source is registered for Bronze, and the pipeline starts so Bronze, Silver and Gold refresh.
+- **Incremental pulls:** with a **New rows by** column, each pull asks only for rows newer than the last value it saw (`WHERE col > %s ORDER BY col`), at most `DB_PULL_MAX_ROWS` (100,000) per pull; a bigger backlog lands over the next pulls, and rows that share one value are never split between two pulls. **Reset watermark** loads the whole table again. Without one, every pull lands a full copy (use Silver de-duplication), and tables over the limit are refused.
+- **Database sources** list: last pull, rows, last value and any error, with **On schedule**, the refresh interval, **Pull now**, **Reset watermark** and **Remove** (forgets the settings and the login; the data stays, **Delete source** removes it and now also forgets a saved database source).
+- **Read-only, three ways:** (1) use a login that can only `SELECT` (below); (2) DataFlow switches the session to read-only (`SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY` on PostgreSQL, `SET SESSION TRANSACTION READ ONLY` on MySQL and MariaDB) and refuses to continue if that fails; (3) it only ever sends `SELECT`s it builds itself, with table and column names checked against `information_schema` and values passed as parameters. SQL Server has no read-only session switch, so there the login's rights and (3) do the work.
+- **Logins** are stored in the Databricks secret scope `dataflow` as `db_<catalog>_<source>` (user and password), are sent as `SecretStr`, and are never returned to the browser, written to a table or logged. Everything else is in `metadata.db_sources`.
+- **Network:** pulls run in the backend (Render), because Databricks Free Edition notebooks can only reach a short list of trusted sites. Hosts must resolve to public addresses (set `DB_ALLOW_PRIVATE_HOSTS=true` only when running DataFlow on your own machine against a local database). TLS defaults to **verify**; **require** encrypts without checking a self-signed certificate. If your database only accepts known IPs, allow [Render's outbound IPs](https://render.com/docs/outbound-ip-addresses) for your region.
+- **Scheduled pulls** come from a new GitHub Actions workflow, `.github/workflows/db-pulls.yml`, which runs at :05 every hour, wakes the backend and calls `POST /api/cron/db-pulls` with the `X-DataFlow-Cron` header. The backend pulls every source marked On schedule whose interval has passed, then starts the pipeline once. A failed source turns the workflow run red, and GitHub emails you. Set `CRON_SECRET` (32+ random characters) in Render, and `DATAFLOW_API_URL` plus `DATAFLOW_CRON_SECRET` (the same value) in GitHub's Actions secrets. Without them the workflow skips and the endpoint answers 404. GitHub may start scheduled runs a few minutes late, and switches them off after 60 days without a commit to the repository.
+- Drivers are pure Python (`pg8000`, `PyMySQL`, `python-tds`), so nothing extra is installed on Render. PostgreSQL and MySQL/MariaDB were tested against real servers (PostgreSQL 16, MariaDB 10.11); SQL Server with unit tests only.
+- New routes: `GET /api/db-sources/engines`, `POST /api/db-sources/browse`, `POST /api/db-sources/preview`, `GET /api/db-sources/saved`, `PUT|PATCH|DELETE /api/db-sources/saved/{name}`, `POST /api/db-sources/saved/{name}/pull`, `POST /api/db-sources/saved/{name}/reset-watermark`, and the open `POST /api/cron/db-pulls`.
+
+**Read-only logins**
+
+```sql
+-- PostgreSQL
+CREATE ROLE dataflow_reader LOGIN PASSWORD 'a-long-random-password';
+GRANT CONNECT ON DATABASE shop TO dataflow_reader;
+GRANT USAGE ON SCHEMA public TO dataflow_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO dataflow_reader;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO dataflow_reader;
+
+-- MySQL / MariaDB
+CREATE USER 'dataflow_reader'@'%' IDENTIFIED BY 'a-long-random-password';
+GRANT SELECT, SHOW VIEW ON shop.* TO 'dataflow_reader'@'%';
+
+-- SQL Server / Azure SQL (in the database)
+CREATE USER dataflow_reader WITH PASSWORD = 'a-long-random-password';  -- contained user; or map a login
+ALTER ROLE db_datareader ADD MEMBER dataflow_reader;
+```
+
 ## Future scope
 
 - Alerts in Slack or Teams, and emails for quality drops and manual runs.
@@ -397,7 +429,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 386 backend tests (1 skipped without PyYAML) and 164 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 410 backend tests (1 skipped without PyYAML, and 2 live database tests skipped unless `DATAFLOW_TEST_POSTGRES` / `DATAFLOW_TEST_MYSQL` are set, see `tests/test_db_sources.py`) and 171 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.
@@ -409,6 +441,7 @@ Current suite: 386 backend tests (1 skipped without PyYAML) and 164 frontend tes
 - The project export refuses to build if anything that looks like a Databricks token is in it.
 - AI-suggested SQL goes through the same read-only check as the assistant before it is shown.
 - The AI Pipeline Builder sends the model only column names, types and up to 20 sample rows, never a whole file or any credential, and never accepts custom SQL from it.
+- Database logins are kept in Databricks secrets, sessions are switched to read-only, only DataFlow-built `SELECT`s are sent, and only public database hosts are allowed. The scheduled-pull endpoint needs `CRON_SECRET` and is off without it.
 
 ## Project structure
 ```

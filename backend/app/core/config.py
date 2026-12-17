@@ -53,6 +53,12 @@ class Settings(BaseSettings):
     databricks_dashboard_config_table: str = "dashboards"
     ai_model_endpoint: str = "databricks-llama-4-maverick"
 
+    # Database connectors (Phase 39). Logins live in the Databricks secret scope, never here.
+    db_pull_max_rows: int = 100_000  # per pull; with an incremental column a backlog catches up over the next pulls
+    db_allow_private_hosts: bool = False  # true only when running DataFlow on your own machine (localhost databases)
+    # Shared secret for the hourly GitHub Actions call that runs scheduled pulls. Empty: that endpoint is off.
+    cron_secret: SecretStr = SecretStr("")
+
     # File upload rules (override in .env, no code change needed)
     upload_max_mb: int = 50
     upload_allowed_extensions: str = "csv,json,xlsx,parquet"

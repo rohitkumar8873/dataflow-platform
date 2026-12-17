@@ -42,3 +42,9 @@ urllib3==2.8.0
 uvicorn==0.56.0
 sqlglot==30.40.0
 cryptography>=44
+# Database connectors (pure Python drivers, no system libraries)
+pg8000==1.31.8
+scramp==1.5.0
+asn1crypto==1.5.1
+PyMySQL==1.2.4
+python-tds==1.17.1

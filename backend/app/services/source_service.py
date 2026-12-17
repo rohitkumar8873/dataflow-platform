@@ -152,5 +152,8 @@ def delete_source(source_name: str, confirm: str) -> dict:
     from app.services import api_saved_service
 
     api_saved_service.remove(name, missing_ok=True)  # saved API settings, and its task in the scheduled job
+    from app.services import db_source_service
+
+    db_source_service.remove(name, missing_ok=True)  # saved database settings and its login in the secret scope
     return {**check, "deleted_files": len(files), "blockers": [],
             "note": (f"{check['bronze_table']} is removed the next time the pipeline runs." if check["bronze_table"] else "")}
