@@ -25,7 +25,7 @@ export const navigationItems = [
   { path: '/', label: 'Overview', icon: LayoutDashboard, phase: 2,
     description: 'Platform summary: sources, tables, pipelines and data quality at a glance.' },
   { path: '/sources', label: 'Data Sources', icon: Database, phase: 4,
-    description: 'Register and manage data sources (files today; APIs and databases later).' },
+    description: 'Every source in one place: uploaded files, APIs and database tables, with their refresh settings.' },
   { path: '/upload', label: 'File Upload', icon: Upload, phase: 4,
     description: 'Upload CSV, JSON, Excel and Parquet files into Unity Catalog Volumes.' },
   { path: '/bronze', label: 'Bronze Layer', icon: Layers, phase: 5,

@@ -95,9 +95,9 @@ function GuidePage() {
             <BookOpen size={36} /> How to use DataFlow
           </h1>
           <p className="mt-3 max-w-3xl text-slate-300">
-            Upload a file or pull data from an API, then clean it, summarise it and explore it. DataFlow runs your
-            data through Bronze (raw), Silver (cleaned) and Gold (business tables) on Databricks. Each step has a
-            screenshot with numbered orange markers, and the list next to it explains each number.
+            Upload a file, or pull data from an API or a database, then clean it, summarise it and explore it.
+            DataFlow runs your data through Bronze (raw), Silver (cleaned) and Gold (business tables) on Databricks.
+            Each step has a screenshot with numbered orange markers, and the list next to it explains each number.
           </p>
         </div>
       </header>

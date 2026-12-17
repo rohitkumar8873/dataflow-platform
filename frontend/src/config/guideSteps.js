@@ -333,6 +333,135 @@ export const guideSections = [
     ]
   },
   {
+    "id": "database",
+    "nav": "Database to table",
+    "step": "Step 2b",
+    "title": "Or pull a table from a database",
+    "blocks": [
+      {
+        "type": "text",
+        "text": "Data Sources can pull a table or view from PostgreSQL, MySQL, MariaDB or SQL Server. The rows land in the landing volume as Parquet (numbers, dates and timestamps keep their types), the table becomes a Bronze source, and the pipeline starts so Bronze, Silver and Gold refresh. Afterwards it can be pulled again every 1 to 24 hours, loading only new rows."
+      },
+      {
+        "type": "tip",
+        "label": "Before you start, make a read-only login.",
+        "text": "In your database, create a user that can only SELECT (the README has the exact SQL for each database). The database must be reachable from the internet. If it only accepts known IP addresses, allow Render's outbound IPs for your region. A database on your own computer (localhost) only works when you run DataFlow on that computer too, with DB_ALLOW_PRIVATE_HOSTS=true in backend/.env."
+      },
+      {
+        "type": "shot",
+        "img": "database.jpg",
+        "alt": "Add data from a database form with a table preview",
+        "items": [
+          [
+            "Database type",
+            "PostgreSQL, MySQL, MariaDB or SQL Server. Leave Port empty to use the usual one (5432, 3306 or 1433, shown in grey)."
+          ],
+          [
+            "Host and port",
+            "The public address of the database server, for example db.example.com or the host your cloud provider shows. No http:// in front."
+          ],
+          [
+            "Database, user and password",
+            "The database name and the read-only login. The password is saved in your Databricks secret scope when you save, and is never shown again."
+          ],
+          [
+            "Encryption (TLS)",
+            "Keep verify. Pick require for a server with a self-signed certificate: the connection is still encrypted, but the certificate is not checked. Use off only for a local test database."
+          ],
+          [
+            "Connect and list tables",
+            "Connects, switches the session to read-only and lists the tables and views your login can read. Nothing is saved yet."
+          ],
+          [
+            "Table or view",
+            "Pick one to see its first 10 rows and the type of each column."
+          ],
+          [
+            "Source name",
+            "Becomes the Bronze table name. Lowercase letters, numbers and _ ; it must be new."
+          ],
+          [
+            "New rows by",
+            "A column that only grows, such as an id or updated_at. Each pull then loads only rows newer than the last one seen. None loads a full copy every time (add de-duplication in Silver)."
+          ],
+          [
+            "Refresh",
+            "How often the scheduled pull runs: every 1 to 24 hours. Then click Save and pull now: the first pull lands the rows, registers the source for Bronze and starts the pipeline."
+          ]
+        ]
+      },
+      {
+        "type": "heading",
+        "text": "Keep it up to date"
+      },
+      {
+        "type": "shot",
+        "img": "database-saved.jpg",
+        "alt": "Database sources list with schedule, pull and watermark controls",
+        "items": [
+          [
+            "The source",
+            "Database type, host, table, the New rows by column with the last value seen, and the last pull with its row count."
+          ],
+          [
+            "On schedule",
+            "Ticked sources are pulled by the hourly Database pulls workflow once their refresh time has passed."
+          ],
+          [
+            "Refresh interval",
+            "Change how often this source is pulled."
+          ],
+          [
+            "Pull now",
+            "Pulls new rows straight away and starts the pipeline."
+          ],
+          [
+            "Reset watermark",
+            "Forgets the last value, so the next pull loads the whole table again."
+          ],
+          [
+            "Result",
+            "What the last pull did, or why it failed. Remove forgets the settings and the login; the data stays until you use Delete source."
+          ]
+        ]
+      },
+      {
+        "type": "tip",
+        "label": "Turn on scheduled pulls (admin, once):",
+        "text": "put one long random value (32+ characters) in CRON_SECRET on Render. In GitHub, under Settings, Secrets and variables, Actions, add DATAFLOW_API_URL (your backend address) and DATAFLOW_CRON_SECRET (the same value). The Database pulls workflow then runs every hour. Without them, Pull now still works and the schedule stays off. GitHub may start a scheduled run a few minutes late."
+      },
+      {
+        "type": "faq",
+        "items": [
+          [
+            "\"Could not connect to …\"",
+            "Check the host and port, that the database accepts connections from the internet, and that Render's outbound IPs are allowed in its firewall."
+          ],
+          [
+            "\"… is a private or internal address\"",
+            "Local and private addresses are blocked on the hosted app. Use a public host, or run DataFlow on your own computer with DB_ALLOW_PRIVATE_HOSTS=true."
+          ],
+          [
+            "\"… refused to switch the session to read-only\"",
+            "DataFlow stops rather than risk a write. Use a normal user (not a proxy that blocks SET statements), ideally the read-only login from the README."
+          ],
+          [
+            "Certificate error",
+            "Choose require instead of verify for a server with a self-signed certificate."
+          ],
+          [
+            "\"… has more than 100,000 rows\"",
+            "Without New rows by, a table over 100,000 rows is refused. Pick an id or updated_at column: the backlog then lands over the next pulls."
+          ],
+          [
+            "0 rows",
+            "Nothing is newer than the last value seen. Reset watermark loads everything again."
+          ]
+        ]
+      }
+    ]
+  },
+  {
     "id": "profile",
     "nav": "Data profile",
     "step": "Step 2c",
@@ -1288,6 +1417,11 @@ export const guideSections = [
         "type": "tip",
         "label": "Cost:",
         "text": "every visitor question calls your Databricks AI model endpoint and runs one query on your SQL warehouse. On Free Edition this counts toward the daily usage limit; on a paid workspace it is billed. Keep the daily limit low. Each visitor can also ask at most 4 questions a minute and 30 a day. The limits restart when the backend restarts. On Render's free plan the first question after a quiet spell can take up to a minute while the server wakes up."
+      },
+      {
+        "type": "tip",
+        "label": "Live dashboards on the site:",
+        "text": "in 6. Live dashboards, tick up to 6 saved dashboards, pick how often an open page checks for new data (5, 15, 30 or 60 minutes), click \"Turn on\" and deploy the site once. The site gets a Live dashboards card under Results that redraws the charts with the newest Gold data after every pipeline run, scheduled or by hand, with no redeploy. Visitors only get chart titles and numbers, never SQL or table names. \"Make a new key\" stops the old key and \"Turn off\" stops the live charts at once."
       }
     ]
   },
