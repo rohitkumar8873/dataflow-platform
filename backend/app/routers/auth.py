@@ -62,9 +62,17 @@ def check_connection(ws: Workspace) -> dict:
     return {"user": me.user_name, "warehouse": warehouse.name}
 
 
+SCOPE_HINT = ("This token only has limited scopes (for example \"BI Tools\", which allows SQL queries only). "
+              "DataFlow also runs pipelines, jobs, files and secrets: generate a new token with a lifetime over 31 days, scope type "
+              "\"Other APIs\" and Full access to every scope, then connect again.")
+
+
 def _short(error: Exception) -> str:
     text = str(error).strip().splitlines()
-    return (text[0] if text else type(error).__name__)[:200]
+    first = (text[0] if text else type(error).__name__)
+    if "scope(s)" in first or "sql:restricted-query" in first:
+        return SCOPE_HINT
+    return first[:200]
 
 
 @router.post("/connect")

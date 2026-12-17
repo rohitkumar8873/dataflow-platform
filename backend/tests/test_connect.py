@@ -114,3 +114,13 @@ def test_connect_reports_failed_test(settings, monkeypatch):
     monkeypatch.setattr(auth_router, "check_connection", fail)
     r = api.post("/api/auth/connect", json={"host": WS.host, "token": PAT, "warehouse_id": WS.warehouse_id})
     assert r.status_code == 400 and r.json()["detail"] == "Could not connect: Invalid access token."
+
+
+def test_connect_explains_a_token_with_limited_scopes(settings, monkeypatch):
+    def fail(ws):
+        raise RuntimeError("Provided access token has scope(s) [sql:restricted-query] that cannot send a GET request "
+                           "to this endpoint [ReqId: x]. Config: host=https://dbc-1.cloud.databricks.com")
+    monkeypatch.setattr(auth_router, "check_connection", fail)
+    r = api.post("/api/auth/connect", json={"host": WS.host, "token": PAT, "warehouse_id": WS.warehouse_id})
+    detail = r.json()["detail"]
+    assert r.status_code == 400 and '"Other APIs"' in detail and "Full access" in detail and "Config:" not in detail

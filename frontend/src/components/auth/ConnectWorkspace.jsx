@@ -14,7 +14,7 @@ const STEPS = [
   },
   {
     title: 'Access token',
-    text: 'Profile picture (top right) → Settings → Developer → Access tokens → Manage → Generate new token. Add a comment such as "DataFlow" and a short lifetime (1 day is plenty). Copy it: Databricks shows it only once.',
+    text: 'Profile picture (top right) → Settings → Developer → Access tokens → Manage → Generate new token. Add a comment such as "DataFlow" and set the lifetime to more than 31 days (for example 60), so you can choose the scope. For scope type pick "Other APIs", not "BI Tools", and give Full access to every scope: DataFlow runs pipelines, jobs, files and secrets, and a BI Tools token can only run SQL. Copy it: Databricks shows it only once.',
     example: 'dapi…',
   },
   {

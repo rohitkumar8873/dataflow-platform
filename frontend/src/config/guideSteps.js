@@ -49,7 +49,7 @@ export const guideSections = [
           ],
           [
             "Access token",
-            "In Databricks, go to your profile picture, then Settings, Developer, Access tokens, Generate new token. Give it a comment such as \"DataFlow\" and a short lifetime (1 day is plenty). Copy it straight away, because Databricks shows it only once. It starts with dapi."
+            "In Databricks, go to your profile picture, then Settings, Developer, Access tokens, Generate new token. Give it a comment such as \"DataFlow\" and a lifetime of more than 31 days (for example 60), so you can choose the scope. For scope type pick \"Other APIs\", not \"BI Tools\", and give Full access to every scope: a BI Tools token can only run SQL, so connecting fails. Copy it straight away, because Databricks shows it only once. It starts with dapi."
           ],
           [
             "SQL warehouse ID",
