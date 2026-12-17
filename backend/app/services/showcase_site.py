@@ -12,7 +12,10 @@ from datetime import datetime, timezone
 
 import json
 
-from app.services import live_dashboard_service, project_info_service, public_ask_service, showcase_service as sc
+from app.core.config import get_settings
+from app.services import (
+    bi_embed_service, live_dashboard_service, project_info_service, public_ask_service, showcase_service as sc,
+)
 
 TOKEN_RE = re.compile(r"(dapi[0-9a-f]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})", re.I)
 MIME = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
@@ -88,7 +91,7 @@ def _gallery(images: list[dict], inline: bool, blobs: dict) -> str:
 
 
 def render(data: dict, info: dict, facts: dict, blobs: dict, inline: bool, ask: dict | None = None,
-           live: dict | None = None) -> str:
+           live: dict | None = None, bi: dict | None = None) -> str:
     name = html.escape(info.get("name") or facts["catalog"])
     tagline = html.escape(info.get("tagline") or "")
     sections = data["sections"]
@@ -127,6 +130,8 @@ def render(data: dict, info: dict, facts: dict, blobs: dict, inline: bool, ask: 
             parts.append(LIVE_CARD)
         if anchor == "results" and ask:
             parts.append(_ask_card(ask))
+        if anchor == "results" and bi:
+            parts.append(_bi_card(bi))
         if anchor == "build":
             gallery = _gallery(by_kind("page", "other"), inline, blobs)
             if gallery:
@@ -151,7 +156,8 @@ def render(data: dict, info: dict, facts: dict, blobs: dict, inline: bool, ask: 
     return PAGE.format(name=name, tagline=tagline, agenda=agenda, stats=stats, nav="".join(nav),
                        body="".join(blocks), built=built, catalog=html.escape(facts["catalog"]),
                        ask_css=ASK_CSS if ask else "", ask_cta='<a class="ghost" href="#ask">Ask the data</a>' if ask else "", ask_script=_ask_script(ask) if ask else "",
-                       live_css=LIVE_CSS if live else "", live_script=_live_script(live) if live else "")
+                       live_css=LIVE_CSS if live else "", live_script=_live_script(live) if live else "",
+                       bi_css=BI_CSS if bi else "", bi_script=_bi_script(bi) if bi else "")
 
 
 def _ask_card(ask: dict) -> str:
@@ -175,6 +181,37 @@ def _ask_script(ask: dict) -> str:
 def _live_script(live: dict) -> str:
     config = json.dumps({k: live[k] for k in ("api", "catalog", "token", "refresh_seconds")}).replace("<", "\\u003c")
     return f'<script id="live-config" type="application/json">{config}</script>' + LIVE_SCRIPT
+
+
+def _bi_card(bi: dict) -> str:
+    """One box per Databricks AI/BI dashboard. The page script fills each with the live dashboard."""
+    boxes = []
+    for d in bi["dashboards"]:
+        chips = "".join(f'<span class="chip">{html.escape(t)}</span>' for t in d.get("gold_tables") or [])
+        about = f"<p>{html.escape(d['description'])}</p>" if d.get("description") else ""
+        boxes.append(f'<div class="bi"><h4>{html.escape(d["title"])}</h4>{about}<div class="chips">{chips}</div>'
+                     f'<div class="biframe" data-bi="{html.escape(d["id"])}"><p class="bimsg">Loading the live '
+                     "dashboard...</p></div></div>")
+    return ('<article class="card wide reveal" id="live-bi"><h3>Databricks dashboards</h3><p>AI/BI '
+            "dashboards on the Gold tables. They read the data when you open them, so they show the latest "
+            f'scheduled pipeline run.</p>{"".join(boxes)}</article>')
+
+
+def _bi_script(bi: dict) -> str:
+    config = json.dumps({"api": bi["api"], "catalog": bi["catalog"]}).replace("<", "\\u003c")
+    return f'<script id="bi-config" type="application/json">{config}</script>' + BI_SCRIPT
+
+
+def _bi(api_url: str) -> dict | None:
+    if not api_url:
+        return None
+    try:
+        dashboards = bi_embed_service.site_config()
+    except Exception:  # noqa: BLE001 - the live dashboards are optional; the rest of the site still builds
+        return None
+    if not dashboards:
+        return None
+    return {"api": api_url.rstrip("/"), "catalog": get_settings().databricks_catalog, "dashboards": dashboards}
 
 
 def _blobs(images: list[dict]) -> dict:
@@ -215,7 +252,7 @@ def build(inline: bool, api_url: str = "") -> tuple[str, dict]:
     info = project_info_service.get_info()
     facts = sc.facts()
     blobs = _blobs(data["images"])
-    page = render(data, info, facts, blobs, inline, _ask(api_url), _live(api_url))
+    page = render(data, info, facts, blobs, inline, _ask(api_url), _live(api_url), _bi(api_url))
     if TOKEN_RE.search(page):
         raise ValueError("Stopped: the site text contains something that looks like a token. Remove it and save.")
     files = {} if inline else {f"img/{i['file']}": blobs[i["id"]] for i in data["images"] if i["id"] in blobs}
@@ -309,6 +346,7 @@ footer {{ border-top:1px solid var(--line); color:var(--muted); font-size:14px; 
 .top-btn.show {{ opacity:1; }}
 {ask_css}
 {live_css}
+{bi_css}
 @media (prefers-reduced-motion: reduce) {{ .reveal {{ opacity:1; transform:none; transition:none; }} html {{ scroll-behavior:auto; }} }}
 </style>
 </head>
@@ -384,6 +422,7 @@ if (first) window.showTab(first.dataset.tab);
 </script>
 {ask_script}
 {live_script}
+{bi_script}
 </body>
 </html>
 """
@@ -636,4 +675,45 @@ LIVE_SCRIPT = """<script>
   document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - lastFetch > every) load(); });
   load();
 })();
+</script>"""
+
+
+BI_CSS = """
+.bi .chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+.bi .chip { background:var(--soft); color:var(--accent); border-radius:999px; padding:2px 10px; font-size:13px; }
+.bi { margin-top:18px; }
+.bi h4 { margin:0 0 4px; }
+.biframe { height:640px; border:1px solid var(--line); border-radius:12px; overflow:hidden; margin-top:10px; background:var(--card); }
+.biframe iframe { width:100%; height:100%; border:0; }
+.bimsg { padding:16px; color:var(--muted); }
+@media (max-width:700px) { .biframe { height:520px; } }"""
+
+# Each box asks the API for a one-hour token that can only show that dashboard, then the official
+# @databricks/aibi-client draws it. getNewToken keeps a long visit going.
+BI_SCRIPT = """<script type="module">
+const cfg = JSON.parse(document.getElementById('bi-config').textContent);
+const boxes = Array.from(document.querySelectorAll('[data-bi]'));
+async function token(id) {
+  const res = await fetch(cfg.api + '/api/public/bi/' + encodeURIComponent(cfg.catalog) + '/' + encodeURIComponent(id));
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail || 'This dashboard can\\'t be shown right now.');
+  return body;
+}
+function fail(box, text) { const p = document.createElement('p'); p.className = 'bimsg'; p.textContent = text; box.replaceChildren(p); }
+if (boxes.length) {
+  try {
+    const { DatabricksDashboard } = await import('https://cdn.jsdelivr.net/npm/@databricks/aibi-client@2.0.0/+esm');
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    for (const box of boxes) {
+      const id = box.getAttribute('data-bi');
+      token(id).then((t) => {
+        box.replaceChildren();
+        const dash = new DatabricksDashboard({ instanceUrl: t.instance_url, workspaceId: t.workspace_id, dashboardId: t.dashboard_id,
+          pageId: t.page_id || undefined, token: t.token, container: box, colorScheme: dark ? 'dark' : 'light',
+          getNewToken: async () => (await token(id)).token });
+        dash.initialize();
+      }).catch((e) => fail(box, e.message + ' The backend may be waking up: reload in a minute.'));
+    }
+  } catch (e) { boxes.forEach((b) => fail(b, 'The dashboard viewer could not load.')); }
+}
 </script>"""

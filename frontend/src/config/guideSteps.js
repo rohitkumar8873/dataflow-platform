@@ -1292,6 +1292,33 @@ export const guideSections = [
     ]
   },
   {
+    "id": "bi",
+    "nav": "BI Dashboards",
+    "step": "Step 6f",
+    "title": "Show Databricks dashboards live",
+    "blocks": [
+      {
+        "type": "text",
+        "text": "Build an AI/BI dashboard in Databricks on your Gold tables, and BI Dashboards shows it live inside DataFlow and on your showcase site, and lists it in the GitHub export (dashboards/README.md). The dashboards read Gold every time they are opened, so after each scheduled pipeline run they show the new data without any redeploy."
+      },
+      {
+        "type": "tip",
+        "label": "Set up once:",
+        "text": "publish the dashboard in Databricks with \"Embed credentials\" on. Create a service principal (Settings, Identity and access, Service principals), tick Databricks SQL access and create an OAuth secret. Give it CAN RUN on the dashboard (Share). Under Settings, Security, Embed dashboards, allow your app's domain and your showcase site's domain. Then paste the client ID and secret here and click Connect."
+      },
+      {
+        "type": "tip",
+        "label": "Add a dashboard:",
+        "text": "pick it from the list or paste its link, tick the Gold tables it uses, and keep \"Show it live on the showcase site\" ticked to put it on the site. Deploy the site again once, and the live dashboard appears under Results."
+      },
+      {
+        "type": "tip",
+        "label": "Cost and safety:",
+        "text": "free on Databricks Free Edition: no Power BI or Qlik licence is needed. Each view runs the dashboard's queries on your SQL warehouse, which counts toward the Free Edition daily usage limit. The OAuth secret is kept in your Databricks secret scope and is never shown again. Visitors only get a one-hour token that can show that one published dashboard, and each visitor can ask for at most 20 a minute."
+      }
+    ]
+  },
+  {
     "id": "settings",
     "nav": "Settings",
     "step": "Step 7",

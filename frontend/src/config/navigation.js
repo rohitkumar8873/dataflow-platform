@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Bell,
   Globe,
+  MonitorPlay,
 } from 'lucide-react'
 
 // Single source of truth for every module in the app.
@@ -35,6 +36,8 @@ export const navigationItems = [
     description: 'Business aggregations built from Silver tables.' },
   { path: '/dashboards', label: 'Dashboard Builder', icon: ChartPie, phase: 8,
     description: 'Build interactive charts and KPI cards from Gold tables.' },
+  { path: '/bi', label: 'BI Dashboards', icon: MonitorPlay, phase: 38,
+    description: 'Databricks AI/BI dashboards on Gold, embedded live here and on the showcase site.' },
   { path: '/assistant', label: 'AI Data Assistant', icon: Bot, phase: 9,
     description: 'Ask questions about your datasets in plain English.' },
   { path: '/builder', label: 'AI Pipeline Builder', icon: Sparkles, phase: 14,

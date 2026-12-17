@@ -361,6 +361,14 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **Its own key, like Ask the data:** a random token that can only read the picked dashboards' chart numbers. Its SHA-256 hash is in `metadata.project_info` and the token is in the Databricks secret scope. It doesn't expire (unlike 1 to 30 day dashboard links); **Make a new key** stops the old one, and **Turn off** stops the live charts at once. Changing the picked dashboards takes effect on the next check, with no deploy.
 - **Locked down:** visitors get chart titles, types, column names and numbers only: never the SQL, table names, other tables, the workspace or a credential. Plain-text POST (no preflight), `Access-Control-Allow-Origin: *` on this route only, no cookies. Charts are drawn with DOM nodes and `textContent`, never `innerHTML`.
 
+## Phase 38: Databricks AI/BI dashboards, live in the app and on the site
+
+- **BI Dashboards page:** build a dashboard in Databricks (AI/BI) on your Gold tables and publish it with embedded credentials, then add it here by picking it or pasting its link. It is drawn live in the app with the official `@databricks/aibi-client`, shown under **Results → Databricks dashboards** on the showcase site (deploy the site again once), and listed in the GitHub export as `dashboards/README.md` plus `configs/bi_dashboards.json`.
+- **Always current:** the dashboards query Gold when they are opened, so after each scheduled pipeline run they show the new data with no redeploy.
+- **How viewers get in (Databricks "embedding for external users"):** a service principal with CAN RUN on the dashboard. Its OAuth secret is in the Databricks secret scope and only its client ID is in `metadata.project_info`. For each viewer the backend swaps the secret for a token that can show only that one published dashboard and expires after an hour. The site calls `GET /api/public/bi/{catalog}/{dashboard_id}` (plain GET, `Access-Control-Allow-Origin: *`), which answers only for dashboards ticked "on site", with at most 20 requests a minute per visitor. Errors never show Databricks details.
+- **One-time setup in Databricks:** create the service principal (Databricks SQL access plus an OAuth secret), share the dashboard with it (CAN RUN), and under Settings → Security → Embed dashboards allow the app's and the site's domains.
+- **Cost:** free on Databricks Free Edition. Each view runs the dashboard's queries on the SQL warehouse, which counts toward the Free Edition daily usage limit. Power BI (Publish to web needs Pro, $14/user/month) and Qlik Cloud (from $300/month; public viewing only on Premium) were left out on purpose.
+
 ## Future scope
 
 - Alerts in Slack or Teams, and emails for quality drops and manual runs.
@@ -389,7 +397,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 375 backend tests (1 skipped without PyYAML) and 159 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 386 backend tests (1 skipped without PyYAML) and 164 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.

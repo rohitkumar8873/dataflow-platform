@@ -22,6 +22,8 @@ from app.routers import project as project_router
 from app.routers import showcase as showcase_router
 from app.routers import public_ask as public_ask_router
 from app.routers import public_live as public_live_router
+from app.routers import bi as bi_router
+from app.routers import public_bi as public_bi_router
 
 settings = get_settings()
 setup_logging()
@@ -68,10 +70,12 @@ app.include_router(schedule_router.router, dependencies=protected)
 app.include_router(alerts_router.router, dependencies=protected)
 app.include_router(project_router.router, dependencies=protected)
 app.include_router(showcase_router.router, dependencies=protected)
+app.include_router(bi_router.router, dependencies=protected)
 app.include_router(shares_router.router)  # carries its own require_auth
 app.include_router(shares_router.public_router)  # no login: the link's token is the key
 app.include_router(public_ask_router.router)  # no login: the showcase site's ask token is the key
 app.include_router(public_live_router.router)  # no login: the showcase site's live token is the key
+app.include_router(public_bi_router.router)  # no login: one-hour tokens for dashboards ticked 'on site' only
 
 logger.info(
     "%s v%s started (environment=%s, login=%s)",

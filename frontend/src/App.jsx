@@ -23,6 +23,7 @@ import QualityPage from './pages/QualityPage'
 import AlertsPage from './pages/AlertsPage'
 import SharedDashboardPage from './pages/SharedDashboardPage'
 import ShowcasePage from './pages/ShowcasePage'
+import BiDashboardsPage from './pages/BiDashboardsPage'
 
 // Modules that have a real page. Anything not listed shows the placeholder.
 const pageComponents = {
@@ -42,6 +43,7 @@ const pageComponents = {
   '/builder': BuilderPage,
   '/about': AboutPage,
   '/showcase': ShowcasePage,
+  '/bi': BiDashboardsPage,
 }
 
 function App() {

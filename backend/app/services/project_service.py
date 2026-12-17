@@ -9,7 +9,9 @@ import json
 import re
 import zipfile
 
-from app.services import bronze_service, bundle_service, dashboard_service, gold_service, silver_service
+from app.services import (
+    bi_embed_service, bronze_service, bundle_service, dashboard_service, gold_service, showcase_service, silver_service,
+)
 
 NAME_KEYS = ("gold_name", "dashboard_name", "source_name", "name")
 TOKEN_RE = re.compile(r"dapi[0-9a-f]{16,}", re.I)  # Databricks personal access token shape
@@ -50,6 +52,19 @@ def collect() -> dict[str, list]:
     }
 
 
+def _bi_dashboards(files: dict[str, str]) -> str:
+    """dashboards/README.md and configs/bi_dashboards.json for the Databricks AI/BI dashboards (if any)."""
+    try:
+        text = bi_embed_service.export_markdown(showcase_service.load().get("last_url") or "")
+        if not text:
+            return ""
+        files["dashboards/README.md"] = text
+        files["configs/bi_dashboards.json"] = _dump(bi_embed_service.status()["dashboards"])
+    except Exception:  # noqa: BLE001 - the export still works without them
+        return ""
+    return "\n- `dashboards/README.md`: the Databricks AI/BI dashboards on Gold, shown live in the app and on the site."
+
+
 def build_files() -> dict[str, str]:
     files = {f"bundle/{path}": text for path, text in bundle_service.build_files().items()}
     counts = {}
@@ -61,12 +76,13 @@ def build_files() -> dict[str, str]:
                 path = path.replace(".json", f"_{index}.json")
             files[path] = _dump(item)
 
+    bi_note = _bi_dashboards(files)
     project = re.search(r'name: "([^"]+)"', files["bundle/databricks.yml"]).group(1)
     summary = "\n".join(f"- `configs/{folder}/`: {count} item(s)" for folder, count in counts.items())
     files["README.md"] = f"""# {project}: exported from DataFlow
 
 {summary}
-- `bundle/`: Databricks Asset Bundle. See `bundle/README.md` (`databricks bundle validate`, then `deploy`).
+- `bundle/`: Databricks Asset Bundle. See `bundle/README.md` (`databricks bundle validate`, then `deploy`).{bi_note}
 
 The JSON files are the saved configs exactly as DataFlow stores them in the catalog's `metadata` schema.
 Keep them in Git to track changes. No credentials are included: API keys stay in the Databricks secret scope.

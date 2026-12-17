@@ -11,6 +11,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@databricks/aibi-client": "^2.0.0",
     "@tailwindcss/vite": "^4.3.5",
     "axios": "^1.22.0",
     "html-to-image": "^1.11.13",
