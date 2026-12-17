@@ -166,6 +166,16 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 
 - **Delete a source:** on Data Sources, open a source and click "Delete source…". `GET /api/sources/{name}/delete-check` shows what would go and what blocks it (Silver rules or a Gold table built on it, or a running pipeline) and changes nothing. `POST /api/sources/{name}/delete` with the name typed again removes the landed files, the upload log rows, the Bronze setup and any saved API key. The pipeline drops the Bronze table on its next run. Guests can't delete.
 
+## Phase 27: scheduled API refresh (done 2026-12-16)
+
+- **Save an API source:** after "Find records with AI" or a run has worked, "Save for scheduled refresh" keeps the URL, the records plan and the auth header name in `<catalog>.metadata.api_sources` (up to 20). The key is not saved there: it stays in the Databricks secret scope.
+- **Refreshed by the schedule:** the per-catalog schedule job (Phase 19) gets one `api_<source>` notebook task per saved source marked "On schedule", chained one after another (Free Edition allows 5 tasks at a time), and then the pipeline task. Each task runs even if the one before failed, so one broken API does not stop the rest or the pipeline. Saving, removing or switching a source updates the job; a custom cron set outside DataFlow is left alone.
+- **Only new rows (optional):** pick a column whose values only grow (a time or an id). The notebook lands only rows newer than the last value seen (the watermark, kept in the same table) and lands nothing if there is nothing new. "Reset watermark" loads everything again on the next run.
+- **Saved API sources card** on Data Sources: what each source fetches, its watermark and last run, an On schedule switch, Run now (runs the notebook and the pipeline), Reset watermark and Remove (asks first; files and tables stay). Guests only see the list. Deleting a source also forgets its saved settings. The Schedule card on Pipeline Monitoring lists the API sources each run refreshes.
+- **Cost:** no money on Free Edition, but each API task uses serverless compute from the daily quota on top of the pipeline.
+- **Help on the page:** Data Sources opens with a foldable "How to pull data from an API" panel: the steps, fixes for common problems (429, blocked site, wrong records, 401/403, no new rows, no table) and a link to the full guide (`/guide#api` now opens at that section).
+- New routes: `GET /api/api-sources/saved`, `PUT`, `PATCH` and `DELETE /api/api-sources/saved/{name}`, `POST /api/api-sources/saved/{name}/run` and `POST /api/api-sources/saved/{name}/reset-watermark`.
+
 ## Future scope
 
 - Alerts in Slack or Teams, and emails for quality drops and manual runs.
@@ -194,7 +204,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 283 backend tests (1 skipped without PyYAML) and 117 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 296 backend tests (1 skipped without PyYAML) and 128 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.

@@ -7,6 +7,8 @@ import { useAsyncData } from '../hooks/useAsyncData'
 import * as sources from '../services/sourceService'
 import ApiSourceCard from '../components/sources/ApiSourceCard'
 import DeleteSourcePanel from '../components/sources/DeleteSourcePanel'
+import SavedApiSources from '../components/sources/SavedApiSources'
+import ApiHelpPanel from '../components/sources/ApiHelpPanel'
 import { getRole } from '../services/authToken'
 
 const buttonClass =
@@ -70,6 +72,7 @@ function DataSourcesPage() {
   const { data, error, loading, reload } = useAsyncData(sources.listSources)
   const [selected, setSelected] = useState(null)
   const [deleted, setDeleted] = useState(null)
+  const [savedVersion, setSavedVersion] = useState(0)
   const selectedSource = data?.find((s) => s.source_name === selected)
   const onDeleted = (result) => {
     setDeleted(result)
@@ -79,7 +82,9 @@ function DataSourcesPage() {
 
   return (
     <div className="space-y-6">
-      <ApiSourceCard onLanded={reload} />
+      <ApiHelpPanel />
+      <ApiSourceCard onLanded={reload} onSaved={() => setSavedVersion((v) => v + 1)} />
+      <SavedApiSources version={savedVersion} canEdit={getRole() !== 'guest'} onRefreshed={reload} />
       <Card
         title="Data sources"
         action={

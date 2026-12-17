@@ -77,6 +77,12 @@ function GuidePage() {
 
   const jump = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
 
+  // /guide#api (linked from other pages) opens at that section
+  useEffect(() => {
+    const id = window.location.hash.slice(1)
+    if (id) document.getElementById(id)?.scrollIntoView()
+  }, [])
+
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="bg-slate-900 text-white">
