@@ -3,9 +3,11 @@ import { CheckCircle2, FileUp, RefreshCw, Upload } from 'lucide-react'
 import Card from '../components/ui/Card'
 import PreviewTable from '../components/upload/PreviewTable'
 import DataProfile from '../components/upload/DataProfile'
+import UploadDeletePanel from '../components/upload/UploadDeletePanel'
 import { useAsyncData } from '../hooks/useAsyncData'
 import { validateIdentifier } from '../utils/identifiers'
 import * as uploads from '../services/uploadService'
+import { getRole } from '../services/authToken'
 
 const primaryButtonClass =
   'inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50'
@@ -53,7 +55,10 @@ function RecentUploads({ refreshKey }) {
       ) : rows.length === 0 ? (
         <p className="text-sm text-slate-500">No uploads yet.</p>
       ) : (
-        <PreviewTable columns={columns} rows={rows} />
+        <>
+          <PreviewTable columns={columns} rows={rows} />
+          {getRole() !== 'guest' && <UploadDeletePanel uploads={rows} onDeleted={reload} />}
+        </>
       )}
     </Card>
   )

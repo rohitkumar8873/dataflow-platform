@@ -1,7 +1,8 @@
 from fastapi import APIRouter, File, Form, Query, UploadFile
+from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
-from app.services import ai_plan_service, file_service, profile_service, upload_service
+from app.services import ai_plan_service, file_service, layer_delete_service, profile_service, upload_service
 
 router = APIRouter(prefix="/api/uploads", tags=["uploads"])
 
@@ -65,3 +66,19 @@ def upload_file(
 @router.get("")
 def list_uploads(limit: int = Query(50, ge=1, le=200)):
     return upload_service.list_uploads(limit)
+
+
+class DeleteRequest(BaseModel):
+    confirm: str = Field(..., max_length=300)  # the file name, typed again
+
+
+@router.get("/{upload_id}/delete-check")
+def delete_check(upload_id: str):
+    """What deleting this one file would remove, and anything that blocks it. Changes nothing."""
+    return layer_delete_service.upload_delete_check(upload_id)
+
+
+@router.post("/{upload_id}/delete")
+def delete_upload(upload_id: str, body: DeleteRequest):
+    """Deletes the file from the landing volume and its row in the upload log."""
+    return layer_delete_service.delete_upload(upload_id, body.confirm)

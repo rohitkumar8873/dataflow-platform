@@ -38,3 +38,12 @@ export const profileSource = (sourceName) =>
   apiClient
     .get(`/api/uploads/sources/${encodeURIComponent(sourceName)}/profile`, { timeout: SLOW_TIMEOUT_MS })
     .then((r) => r.data)
+
+// Deleting one uploaded file: check first (changes nothing), then delete with the file name typed again
+export const getUploadDeleteCheck = (uploadId) =>
+  apiClient.get(`/api/uploads/${encodeURIComponent(uploadId)}/delete-check`, { timeout: SLOW_TIMEOUT_MS }).then((r) => r.data)
+
+export const deleteUpload = (uploadId, confirm) =>
+  apiClient
+    .post(`/api/uploads/${encodeURIComponent(uploadId)}/delete`, { confirm }, { timeout: SLOW_TIMEOUT_MS })
+    .then((r) => r.data)

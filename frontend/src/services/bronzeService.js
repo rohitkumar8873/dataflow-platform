@@ -12,6 +12,13 @@ export const registerBronzeSource = (sourceName) =>
 export const setBronzeSourceEnabled = (sourceName, enabled) =>
   apiClient.patch(`/api/bronze/sources/${enc(sourceName)}`, { enabled }, SLOW).then((r) => r.data)
 
+// Removing a source from Bronze (its files stay): check first, then delete with the source name typed again
+export const getBronzeDeleteCheck = (sourceName) =>
+  apiClient.get(`/api/bronze/sources/${enc(sourceName)}/delete-check`, SLOW).then((r) => r.data)
+
+export const deleteBronzeSource = (sourceName, confirm) =>
+  apiClient.post(`/api/bronze/sources/${enc(sourceName)}/delete`, { confirm }, SLOW).then((r) => r.data)
+
 // Fired after a run starts or a stop is asked for, so the header status bar checks again at once
 export const PIPELINE_EVENT = 'dataflow:pipeline-changed'
 const changed = (data) => {

@@ -153,6 +153,11 @@ export const guideSections = [
         "type": "tip",
         "label": "Tip:",
         "text": "uploading a new file under an existing source name adds it to that source. Next time Bronze runs, it picks up only the new file."
+      },
+      {
+        "type": "tip",
+        "label": "Delete one file:",
+        "text": "under Recent uploads, choose the file in \"Delete one uploaded file\", then click \"Delete this file…\". DataFlow shows what goes (the file in the landing volume and its row in the upload log) and asks you to type the file name. Rows it already loaded into Bronze stay until you run the pipeline with Full refresh. The last file of a source can't be deleted here: delete the whole source on the Data Sources page instead."
       }
     ]
   },
@@ -415,6 +420,11 @@ export const guideSections = [
             "The source has files but no Bronze setup yet. This is normal after an API fetch. Click Register, then Run pipeline."
           ]
         ]
+      },
+      {
+        "type": "tip",
+        "label": "Remove a source:",
+        "text": "at the bottom of the Sources card, choose a source in \"Remove a source from Bronze\" and click \"Remove from Bronze…\". Only the Bronze setup goes: the next pipeline run drops its Bronze table, and the uploaded files stay so you can register it again. Silver rules on the source, or a running pipeline, block it. Delete the Silver rules on the Silver page first, and any Gold table built on it on the Gold page before that."
       }
     ]
   },

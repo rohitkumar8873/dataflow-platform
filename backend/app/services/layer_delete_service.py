@@ -1,13 +1,20 @@
-"""Delete Silver rules or a Gold table definition, with a check first and the name typed to confirm.
+"""Delete one uploaded file, a Bronze registration, Silver rules or a Gold table definition,
+with a check first and the name typed to confirm.
 
 Only the config row goes; the pipeline drops the table itself on its next run, because it no longer defines it.
 Anything built on top blocks the delete (a Gold table on a Silver source, a dashboard chart on a Gold table),
 as does a running pipeline.
 """
+import uuid
+
+from databricks.sdk.errors import NotFound
+
+from app.core.config import get_settings
 from app.services import (
-    cross_catalog_service, dashboard_service, databricks_service, gold_service, silver_service, source_service,
+    bronze_service, cross_catalog_service, dashboard_service, databricks_service, gold_service, silver_service, source_service,
 )
 from app.services.databricks_service import quote_identifier
+from app.services.upload_service import uploads_table
 
 
 def _name(value: str) -> str:
@@ -74,3 +81,79 @@ def delete_gold(gold_name: str, confirm: str) -> dict:
         f"DELETE FROM {gold_service.gold_config_table()} WHERE gold_name = :name", {"name": check["gold_name"]})
     cross_catalog_service.sync(check["gold_name"], config, None)  # other catalogs no longer wait for it
     return {**check, "deleted": True, "note": f"{check['gold_table']} is removed the next time the pipeline runs."}
+
+
+# ---------- One uploaded file ----------
+def _upload_row(upload_id: str) -> dict:
+    try:
+        uid = str(uuid.UUID(str(upload_id)))
+    except ValueError:
+        raise ValueError("That is not an upload id.") from None
+    rows = databricks_service.query_rows(
+        f"SELECT upload_id, source_name, original_filename, stored_path, size_bytes FROM {uploads_table()} "
+        "WHERE upload_id = :id", {"id": uid})
+    if not rows:
+        raise ValueError("That upload is no longer in the upload log.")
+    return rows[0]
+
+
+def upload_delete_check(upload_id: str) -> dict:
+    """What deleting one uploaded file would remove, and what blocks it. Changes nothing."""
+    row = _upload_row(upload_id)
+    source = row["source_name"]
+    others = databricks_service.query_rows(
+        f"SELECT COUNT(*) AS n FROM {uploads_table()} WHERE source_name = :name AND upload_id <> :id",
+        {"name": source, "id": row["upload_id"]})[0]
+    bronze = databricks_service.query_rows(
+        f"SELECT target_table FROM {bronze_service.bronze_config_table()} WHERE source_name = :name", {"name": source})
+    blockers = []
+    if not int(others["n"] or 0):
+        blockers.append(f"It is the only file of '{source}'. Delete the whole source on the Data Sources page instead.")
+    if not str(row["stored_path"]).startswith(get_settings().landing_volume_path.rstrip("/") + "/"):
+        blockers.append("The file is outside the landing volume, so it can't be deleted here.")
+    return {"upload_id": row["upload_id"], "source_name": source, "original_filename": row["original_filename"],
+            "stored_path": row["stored_path"], "size_bytes": int(row["size_bytes"] or 0),
+            "other_files": int(others["n"] or 0), "bronze_table": bronze[0]["target_table"] if bronze else None,
+            "blockers": _busy(blockers)}
+
+
+def delete_upload(upload_id: str, confirm: str) -> dict:
+    check = upload_delete_check(upload_id)
+    _confirmed(confirm, check["original_filename"].lower())
+    if check["blockers"]:
+        raise ValueError(" ".join(check["blockers"]))
+    try:
+        databricks_service.get_workspace_client().files.delete(check["stored_path"])
+    except NotFound:
+        pass  # already gone from the volume: still clear the log row
+    databricks_service.execute_statement(
+        f"DELETE FROM {uploads_table()} WHERE upload_id = :id", {"id": check["upload_id"]})
+    note = (f"Rows this file already loaded into {check['bronze_table']} stay until you run the pipeline with "
+            "Full refresh on the Bronze page." if check["bronze_table"] else "")
+    return {**check, "deleted": True, "note": note}
+
+
+# ---------- A Bronze registration ----------
+def bronze_delete_check(source_name: str) -> dict:
+    """What removing a source from Bronze would remove, and what blocks it. Changes nothing."""
+    source = _name(source_name)
+    rows = databricks_service.query_rows(
+        f"SELECT target_table FROM {bronze_service.bronze_config_table()} WHERE source_name = :name", {"name": source})
+    if not rows:
+        raise ValueError(f"'{source}' is not registered in Bronze.")
+    blockers = []
+    if any(c["source_name"] == source for c in silver_service.list_configs()):
+        blockers.append(f"Silver rules for '{source}' read it. Delete them on the Silver page first.")
+    return {"source_name": source, "bronze_table": rows[0]["target_table"], "blockers": _busy(blockers)}
+
+
+def delete_bronze(source_name: str, confirm: str) -> dict:
+    check = bronze_delete_check(source_name)
+    _confirmed(confirm, check["source_name"])
+    if check["blockers"]:
+        raise ValueError(" ".join(check["blockers"]))
+    databricks_service.execute_statement(
+        f"DELETE FROM {bronze_service.bronze_config_table()} WHERE source_name = :name", {"name": check["source_name"]})
+    return {**check, "deleted": True,
+            "note": (f"{check['bronze_table']} is removed the next time the pipeline runs. "
+                     "The uploaded files stay, so you can register it again.")}

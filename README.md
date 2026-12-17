@@ -331,6 +331,14 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - Texts are stored as JSON under the `showcase` key in `metadata.project_info`. Guests can preview and download but can't save, upload or deploy.
 - New routes under `/api/showcase`: `GET`/`PUT` (texts), `GET /drafts`, `POST /images`, `DELETE /images/{id}`, `GET /preview`, `GET /zip`, `GET`/`POST`/`DELETE /vercel`, `POST /deploy`.
 
+## Phase 33: delete on every layer
+
+- **File Upload:** "Delete one uploaded file" under Recent uploads removes one file from the landing volume and its row in the upload log. The last file of a source is blocked (delete the whole source on Data Sources instead). Rows it already loaded into Bronze stay until a Full refresh run.
+- **Bronze:** "Remove a source from Bronze" removes only the Bronze setup. The next pipeline run drops the Bronze table, and the files stay so it can be registered again. Silver rules on the source block it.
+- **Silver and Gold** keep their existing "Delete Silver rules…" and "Delete Gold table…" buttons.
+- Every delete checks first (nothing changes), lists what blocks it (including a running pipeline), and asks for the name to be typed again. Guests don't see the delete controls, and the backend refuses their changes.
+- New routes: `GET /api/uploads/{upload_id}/delete-check`, `POST /api/uploads/{upload_id}/delete`, `GET /api/bronze/sources/{name}/delete-check`, `POST /api/bronze/sources/{name}/delete`.
+
 ## Future scope
 
 - Alerts in Slack or Teams, and emails for quality drops and manual runs.
@@ -359,7 +367,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 341 backend tests (1 skipped without PyYAML) and 147 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 351 backend tests (1 skipped without PyYAML) and 150 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.

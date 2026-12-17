@@ -7,6 +7,8 @@ import { useAsyncData } from '../hooks/useAsyncData'
 import * as bronze from '../services/bronzeService'
 import { listSources } from '../services/sourceService'
 import RunDetailsDrawer from '../components/pipeline/RunDetailsDrawer'
+import BronzeDeletePanel from '../components/bronze/BronzeDeletePanel'
+import { getRole } from '../services/authToken'
 import { useElapsed } from '../hooks/useElapsed'
 
 const buttonClass =
@@ -210,6 +212,15 @@ function SourcesCard({ selected, onSelect }) {
         </div>
       )}
       {error && <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+      {getRole() !== 'guest' && (registered.data ?? []).length > 0 && (
+        <BronzeDeletePanel
+          sources={registered.data.map((s) => s.source_name)}
+          onDeleted={(out) => {
+            if (selected === out.source_name) onSelect(null)
+            registered.reload()
+          }}
+        />
+      )}
     </Card>
   )
 }

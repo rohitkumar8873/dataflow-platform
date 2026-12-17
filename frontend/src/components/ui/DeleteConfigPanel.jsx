@@ -68,7 +68,7 @@ export default function DeleteConfigPanel({ name, buttonText, title, load, remov
       {error && <p className="text-red-700">{error}</p>}
       <div className="flex gap-2">
         {!blocked && (
-          <button type="button" onClick={confirm} disabled={busy || typed.trim().toLowerCase() !== name}
+          <button type="button" onClick={confirm} disabled={busy || typed.trim().toLowerCase() !== name.toLowerCase()}
             className={`${BUTTON} bg-red-600 text-white hover:bg-red-700`}>
             {busy ? 'Deleting…' : 'Delete for good'}
           </button>
