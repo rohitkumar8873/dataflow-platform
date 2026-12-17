@@ -34,6 +34,7 @@ export const IN_SCOPE = [
   'Data profiling on upload: column types, nulls, top values and suggested Silver rules',
   'Any JSON API to a table: the AI finds the records, a Databricks notebook lands them and builds the tables; keys kept in Databricks secrets',
   'Saved API sources refreshed before every scheduled pipeline run, loading only new rows if you pick a column',
+  'AI fix for failing quality checks: finds why a check fails, dry-runs the fix, saves it only when you apply it',
   'Bronze ingestion with Auto Loader and audit columns',
   'Silver rules, deduplication and data quality checks (warn, drop, quarantine)',
   'Gold aggregations with a dry run before saving',

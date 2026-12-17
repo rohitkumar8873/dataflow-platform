@@ -515,6 +515,54 @@ export const guideSections = [
         "type": "tip",
         "label": "Tip:",
         "text": "the checks come from the Silver page. Add or change a check there, run the pipeline, and it shows up here from the next run."
+      },
+      {
+        "type": "heading",
+        "text": "Fix a failing check with AI"
+      },
+      {
+        "type": "text",
+        "text": "Open a check that has failed and click Suggest a fix with AI. The AI looks at the check, the column types, the current rules and a few failing rows, and works out why it fails. Its fix is tried on the real table first, so you see how many rows fail now and with the fix before anything changes."
+      },
+      {
+        "type": "shot",
+        "img": "quality-fix.jpg",
+        "alt": "A failing check on Data Quality with the AI's suggested fix",
+        "items": [
+          [
+            "Suggest a fix with AI",
+            "Shown for checks that failed at least once. Ask again for another idea. It takes 30 seconds to 2 minutes, because the fix is dry-run on the warehouse."
+          ],
+          [
+            "Why it fails",
+            "The AI's explanation in plain words, such as a time sent as milliseconds that the rule casts to a date."
+          ],
+          [
+            "Now and with the fix",
+            "The check's condition and action today and with the fix, and how many rows fail each way in a dry run on the real table."
+          ],
+          [
+            "Rule changes",
+            "Any column rule or new column the fix needs, old value crossed out, new value in green."
+          ],
+          [
+            "Apply fix",
+            "Saves the Silver rules with this change (your other rules stay). It takes effect on the next pipeline run."
+          ]
+        ]
+      },
+      {
+        "type": "faq",
+        "items": [
+          [
+            "What if the AI says the data is bad?",
+            "Then the check is doing its job: the rows really are wrong. Nothing is offered to apply. Fix the data at the source, or set the action to drop or quarantine on the Silver page."
+          ],
+          [
+            "Is it safe?",
+            "The AI only proposes. Its condition is checked like one you type (no statements or subqueries), it may only use real columns, cannot drop a column or write custom SQL, and the result is dry-run before you see it. If an answer does not pass, it is asked once more and then you get a clear error."
+          ]
+        ]
       }
     ]
   },

@@ -176,6 +176,13 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **Help on the page:** Data Sources opens with a foldable "How to pull data from an API" panel: the steps, fixes for common problems (429, blocked site, wrong records, 401/403, no new rows, no table) and a link to the full guide (`/guide#api` now opens at that section).
 - New routes: `GET /api/api-sources/saved`, `PUT`, `PATCH` and `DELETE /api/api-sources/saved/{name}`, `POST /api/api-sources/saved/{name}/run` and `POST /api/api-sources/saved/{name}/reset-watermark`.
 
+## Phase 28: AI fix for failing checks (done 2026-12-17)
+
+- **Suggest a fix with AI** on Data Quality, for any check that failed: the AI gets the check, the Bronze column types, the current rules and up to 8 failing rows (values cut to 60 characters, audit columns left out), and answers with a fix or "the data is bad".
+- **AI proposes, code checks:** the new condition goes through the same checks as a typed one; column rules and new derived columns are validated with the Silver models, may only use real columns, may not drop a column and never touch custom SQL. The changed rules are dry-run on the real table, so the page shows the failing rows now and with the fix. An answer that fails any of this is retried once.
+- **Apply fix** saves the whole Silver config with the normal Silver save (which dry-runs again). Nothing is saved before that. Guests don't see the button.
+- New route: `POST /api/ai/suggest/check-fix` with `source_name` and `check`.
+
 ## Future scope
 
 - Alerts in Slack or Teams, and emails for quality drops and manual runs.
@@ -204,7 +211,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 296 backend tests (1 skipped without PyYAML) and 128 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 306 backend tests (1 skipped without PyYAML) and 132 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.

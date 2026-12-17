@@ -12,3 +12,9 @@ export async function suggestGold(sourceName) {
   const { data } = await apiClient.post('/api/ai/suggest/gold', { source_name: sourceName }, { timeout: AI_TIMEOUT })
   return data
 }
+
+// A fix for a failing Silver check, dry-run before and after on the warehouse. Saved only with saveSilverConfig.
+export async function suggestCheckFix(sourceName, check) {
+  const { data } = await apiClient.post('/api/ai/suggest/check-fix', { source_name: sourceName, check }, { timeout: 240000 })
+  return data
+}

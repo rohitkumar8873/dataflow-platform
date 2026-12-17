@@ -3,6 +3,8 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { X } from 'lucide-react'
 import { AXIS_TEXT, GRID, SINGLE } from '../dashboard/chartTheme'
 import { formatTime } from '../../utils/monitoringFormat'
+import { getRole } from '../../services/authToken'
+import CheckFixPanel from './CheckFixPanel'
 
 const axis = { tick: { fill: AXIS_TEXT, fontSize: 12 }, axisLine: false, tickLine: false }
 
@@ -70,6 +72,8 @@ export default function CheckDetail({ check, runs, runIndex, onClose }) {
           </tbody>
         </table>
       </div>
+
+      {check.failing_runs > 0 && getRole() !== 'guest' && <CheckFixPanel key={`${check.table}/${check.check}`} source={check.table} check={check.check} />}
 
       <button
         type="button"

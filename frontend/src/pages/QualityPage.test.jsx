@@ -45,5 +45,13 @@ describe('QualityPage', () => {
     fireEvent.click(screen.getByText('valid_qty'))
     const detail = screen.getByRole('region', { name: 'Check detail' })
     expect(within(detail).getByText(/Failed in 2 of 2 runs/)).toBeInTheDocument()
+    expect(within(detail).getByRole('button', { name: /Suggest a fix with AI/ })).toBeInTheDocument()
+  })
+
+  it('offers no AI fix for a check that never failed', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByText('valid_id'))
+    const detail = screen.getByRole('region', { name: 'Check detail' })
+    expect(within(detail).queryByRole('button', { name: /Suggest a fix with AI/ })).not.toBeInTheDocument()
   })
 })

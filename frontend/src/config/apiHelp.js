@@ -14,5 +14,5 @@ export const API_PROBLEMS = [
   ['401 or 403 from the API', 'The key is missing or wrong. Type it again (it is saved in a Databricks secret scope), check the Auth header name, or click Forget saved key and retry.'],
   ['Run now says "No new rows"', 'Nothing in the response is newer than the watermark. That is normal. Click Reset watermark to load everything again.'],
   ['The run finished but there is no table', 'Build tables now was off, or the pipeline is still running. Check Pipeline Monitoring, or run Bronze.'],
-  ['A Silver check fails for every row', 'Usually a type mismatch, e.g. a time sent as milliseconds (1797466102570) checked as a date. Change the rule on Silver Layer.'],
+  ['A Silver check fails for every row', 'Usually a type mismatch, e.g. a time sent as milliseconds (1797466102570) checked as a date. Open the check on Data Quality and click Suggest a fix with AI, or change the rule on Silver Layer.'],
 ]
