@@ -18,3 +18,9 @@ export const saveSilverConfig = (sourceName, config) =>
   apiClient.put(`/api/silver/sources/${enc(sourceName)}`, config, SAVE).then((r) => r.data)
 
 export const getSilverOptions = () => apiClient.get('/api/silver/options').then((r) => r.data)
+// Deleting the Silver rules: check first (changes nothing), then delete with the source name typed again
+export const getSilverDeleteCheck = (sourceName) =>
+  apiClient.get(`/api/silver/sources/${enc(sourceName)}/delete-check`, SLOW).then((r) => r.data)
+
+export const deleteSilverConfig = (sourceName, confirm) =>
+  apiClient.post(`/api/silver/sources/${enc(sourceName)}/delete`, { confirm }, SLOW).then((r) => r.data)

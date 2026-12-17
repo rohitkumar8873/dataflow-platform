@@ -1,9 +1,10 @@
 from typing import get_args
 
 from fastapi import APIRouter
+from pydantic import BaseModel, Field
 
 from app.schemas.gold import AggFunc, GoldConfigRequest, JoinType
-from app.services import gold_service
+from app.services import gold_service, layer_delete_service
 
 router = APIRouter(prefix="/api/gold", tags=["gold"])
 
@@ -37,3 +38,18 @@ def preview(body: GoldConfigRequest):
 @router.put("/tables/{gold_name}")
 def save_config(gold_name: str, body: GoldConfigRequest):
     return gold_service.save_config(gold_name, body)
+
+class DeleteRequest(BaseModel):
+    confirm: str = Field(..., max_length=100)  # the Gold table name, typed again
+
+
+@router.get("/tables/{gold_name}/delete-check")
+def delete_check(gold_name: str):
+    """What deleting this Gold table would remove, and anything that blocks it. Changes nothing."""
+    return layer_delete_service.gold_delete_check(gold_name)
+
+
+@router.post("/tables/{gold_name}/delete")
+def delete_config(gold_name: str, body: DeleteRequest):
+    """Deletes the Gold table definition. The pipeline drops the table on its next run."""
+    return layer_delete_service.delete_gold(gold_name, body.confirm)

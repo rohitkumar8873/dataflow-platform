@@ -6,7 +6,11 @@ import PreviewResults from '../components/silver/PreviewResults'
 import RuleListEditor from '../components/silver/RuleListEditor'
 import { Choice, Dropdown, TextField } from '../components/ui/FormControls'
 import { listBronzeSources } from '../services/bronzeService'
-import { getSilverOptions, getSilverSource, previewSilver, saveSilverConfig } from '../services/silverService'
+import {
+  deleteSilverConfig, getSilverDeleteCheck, getSilverOptions, getSilverSource, previewSilver, saveSilverConfig,
+} from '../services/silverService'
+import DeleteConfigPanel from '../components/ui/DeleteConfigPanel'
+import { getRole } from '../services/authToken'
 import { configFromForm, emptyDerived, emptyExpectation, formFromConfig } from '../utils/silverRules'
 import { suggestSilver } from '../services/aiSuggestService'
 import { profileSource } from '../services/uploadService'
@@ -181,6 +185,26 @@ export default function SilverPage() {
           <p className="text-xs text-gray-500">
             {savedAt ? `Saved rules loaded (last saved ${new Date(savedAt).toLocaleString()})` : 'No saved rules yet'}
           </p>
+        )}
+        {source && !loading && form && savedAt && getRole() !== 'guest' && (
+          <DeleteConfigPanel
+            key={source}
+            name={source}
+            buttonText="Delete Silver rules…"
+            title="Delete the Silver rules for"
+            load={getSilverDeleteCheck}
+            remove={deleteSilverConfig}
+            describe={(c) => [
+              <>The saved Silver rules and quality checks for <code>{c.source_name}</code>. Bronze and the landed files stay.</>,
+              <>The tables <code>{c.silver_table}</code> and <code>{c.quarantine_table}</code>, the next time the pipeline runs.</>,
+            ]}
+            onDeleted={(out) => {
+              setForm(formFromConfig(bronzeColumns, undefined))
+              setSavedAt(null)
+              setResult(null)
+              setNotice(`Silver rules for ${out.source_name} deleted. ${out.note}`)
+            }}
+          />
         )}
       </section>
 

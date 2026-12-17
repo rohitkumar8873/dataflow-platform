@@ -726,6 +726,11 @@ export const guideSections = [
             "Shows the pipeline state. Use Refresh to update it and Details to see more."
           ]
         ]
+      },
+      {
+        "type": "tip",
+        "label": "Delete:",
+        "text": "pick the source, then click \"Delete Silver rules…\" under the picker. DataFlow first shows what goes and what blocks it (a Gold table built on it, or a running pipeline), then asks you to type the name. Bronze and the landed files stay; the next pipeline run drops the Silver and quarantine tables."
       }
     ]
   },
@@ -808,6 +813,11 @@ export const guideSections = [
             "The pipeline state. Use Refresh to update it."
           ]
         ]
+      },
+      {
+        "type": "tip",
+        "label": "Delete:",
+        "text": "open the saved Gold table, then click \"Delete Gold table…\". A dashboard chart on it blocks the delete, so remove the chart first. The next pipeline run drops the table."
       }
     ]
   },

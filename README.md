@@ -75,7 +75,6 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 ### Out of scope (current version)
 - Full multi-user accounts with saved per-user permissions (today there are admin, guest and connect-your-own-workspace logins).
 - Streaming / real-time sources, CDC, and database connectors.
-- Scheduling (pipelines run on demand).
 - Writing data back to source systems.
 - Production SLAs: free tiers sleep, and there are cold starts.
 
@@ -86,7 +85,102 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - Free tiers (Databricks Free Edition, Render Free, Vercel Hobby, GitHub Actions on public repos) are used for learning and demos. They can change or be withdrawn at any time.
 - Data used in the demo is synthetic. Do not upload personal or confidential data.
 
-## Phase 13 upgrades (done 2026-12-15)
+## Phases at a glance
+
+| Phase | What it added |
+|---|---|
+| 1 | Project setup, architecture and the plan |
+| 2 | App shell: React frontend, FastAPI backend, Overview page |
+| 3 | Databricks setup: catalog, schemas, landing volume, metadata tables; Settings page |
+| 4 | File upload with preview, and the Data Sources page |
+| 5 | Bronze: Auto Loader ingestion driven by metadata |
+| 6 | Silver: cleaning rules, de-duplication and quality checks with quarantine |
+| 7 | Gold: business tables from group-by and measures |
+| 8 | Dashboard builder |
+| 9 | AI data assistant with a read-only SQL guard |
+| 10 | Pipeline monitoring |
+| 11 | Tests, CI and free-tier deployment (Render and Vercel) |
+| 12 | Login and security hardening |
+| 13 | Guest and connect logins, AI-suggested configs, API connector, bundle and project export, push to GitHub, CD, in-app guide |
+| 14 | AI Pipeline Builder: one file to a whole pipeline |
+| 15 | About page, Excel and JSON Lines uploads, one pipeline file per layer |
+| 16 | Interactive data lineage |
+| 17 | Data profiling on upload |
+| 18 | Data quality history |
+| 19 | Scheduling from the UI |
+| 20 | About page and guide updated for lineage, profiling, quality and scheduling |
+| 21 | Guide steps for data profile, data quality, lineage and scheduling |
+| 22 | Alerts and stopping a run |
+| 23 | Dashboard sharing and export |
+| 24 | Any API to a table, with AI and a Databricks notebook |
+| 25 | Delete a source |
+| 26 | Guide: which API button to use, free test APIs, 429 help |
+| 27 | Scheduled API refresh and an API help panel |
+| 28 | AI fix for failing checks |
+| 29 | Delete Silver rules and Gold tables |
+
+## Phase 1: project setup and plan
+
+- Picked a free-tier stack: Databricks Free Edition for data and AI, FastAPI on Render, React on Vercel, GitHub Actions for CI.
+- Wrote down the scope, the assumptions and the security rules: credentials only on the backend, nothing hardcoded (source names, schemas and rules all come from config), and read-only AI SQL.
+- Set up the repository, the Python virtual environment and the Node project.
+
+## Phase 2: app shell and Overview
+
+- FastAPI backend with settings from environment variables, a health route and clear error responses.
+- React 19 + Vite + Tailwind frontend with a sidebar, one page per step, and an Axios client that only knows the backend URL.
+- Overview page with the state of each layer.
+
+## Phase 3: Databricks setup and Settings
+
+- One setup service creates the `dataflow` catalog, the landing, bronze, silver, gold and metadata schemas, the `raw_files` volume and the metadata config tables. Every statement uses `IF NOT EXISTS`, so it is safe to run again.
+- Settings page: connection status, catalogs (list, create and pick one per request), and the setup button.
+
+## Phase 4: file upload and data sources
+
+- File Upload page: CSV, JSON, Excel and Parquet with a preview, stored in the landing volume as `<source>/YYYY/MM/DD/<time>_<file>`.
+- Every upload is logged in `metadata.file_uploads`. The Data Sources page lists each source with its files, size and columns.
+
+## Phase 5: Bronze
+
+- A source is registered in `metadata.bronze_sources`. The Lakeflow pipeline reads that table and creates one Bronze table per source with Auto Loader, plus audit columns such as `_ingested_at` and the source file.
+- Bronze page: register, enable or disable a source, run the pipeline and see row counts.
+
+## Phase 6: Silver
+
+- Rule editor per source: trim, upper/lower case, value maps, type casts with date formats, fill nulls, rename and drop, derived columns, a row filter and an optional checked custom SQL step.
+- De-duplication on primary keys, keeping the newest row.
+- Quality checks (expectations) with warn, drop or quarantine; quarantined rows go to `<source>_quarantine`.
+- Dry run on the real Bronze table before saving. Rules are compiled to SQL by the backend and stored as JSON in `metadata.silver_configs`.
+
+## Phase 7: Gold
+
+- Business tables from a Silver table: group-by columns, measures (sum, avg, count, count_distinct, min, max), filters and joins, with a dry run first.
+- Stored in `metadata.gold_configs` and built by the same pipeline.
+
+## Phase 8: dashboard builder
+
+- Charts on Gold tables: KPI, bar, line, pie and table. Dashboards are saved in `metadata.dashboards` and always re-query Gold, so they stay current.
+
+## Phase 9: AI data assistant
+
+- Ask questions in plain English. The model (Databricks Model Serving, Llama 4 Maverick) writes SQL; the backend parses it with sqlglot and allows only one `SELECT` on Silver and Gold, with a row limit and a timeout. The page shows the SQL next to the answer.
+
+## Phase 10: pipeline monitoring
+
+- Run history from the pipelines API, and rows written, quarantined rows and check results from the pipeline event log. Finished runs are cached so they cost no warehouse time again.
+
+## Phase 11: tests, CI and deployment
+
+- pytest for the backend, Vitest and ESLint for the frontend, and `scripts/check.sh` to run everything.
+- GitHub Actions CI on every push. Backend on Render and frontend on Vercel, both free tiers, with the Databricks credentials only in Render's environment.
+
+## Phase 12: login and security
+
+- One admin password with signed, expiring tokens. Login is off locally when `APP_PASSWORD` is empty.
+- CORS limited to the local and Vercel URLs, secrets typed as `SecretStr`, and friendly errors that never leak credentials.
+
+## Phase 13: logins, AI suggestions, API connector, export and CD
 
 - **Guest and connect logins:** explore the app read-only as a guest, or connect your own Databricks workspace. Your credentials are sealed in your session token on the backend and never reach React.
 - **AI-suggested configs:** "✨ Suggest with AI" on the Silver and Gold pages proposes a config and shows the SQL it compiles to. Nothing is saved until you review it.
@@ -95,9 +189,10 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **Databricks Asset Bundle:** Settings → Export downloads a bundle (pipeline + job) generated from the metadata. A copy lives in `bundle/`, and CI fails if it drifts from the real pipeline code.
 - **Project export:** one zip with the bundle plus every source, Silver, Gold and dashboard config as JSON.
 - **Push to GitHub:** with a fine-grained token (Contents: Read and write on one repo), DataFlow commits the export to a `dataflow-export` branch and gives you a compare link to open a pull request.
+- **In-app guide:** `/guide` (also before login) walks through every page with screenshots.
 - **CD:** when CI passes on `main`, GitHub Actions calls the Render deploy hook and runs `databricks bundle deploy`. Each job skips itself until its repo secrets (`RENDER_DEPLOY_HOOK_URL`, `DATABRICKS_HOST`, `DATABRICKS_TOKEN`) are set.
 
-## Phase 14: AI Pipeline Builder (done 2026-12-15)
+## Phase 14: AI Pipeline Builder
 
 - **One file to a dashboard:** on the AI Pipeline Builder page, drop a CSV, Excel (.xlsx), JSON or Parquet file and optionally type a goal such as "revenue by city". The AI reads the column names, types and up to 20 sample rows, and returns one plan: Silver cleaning rules, one Gold table and 1 to 4 dashboard charts.
 - **Editable plan:** remove any rule with one click, or open "Add or change" for the same editors as the Silver, Gold and Dashboard pages. Edits keep the plan consistent (charts follow Gold changes).
@@ -105,49 +200,57 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **Safe by design:** the plan stores nothing; the AI's answer passes the same pydantic models as the forms; unknown columns and custom SQL from the AI are dropped; the source name must be new and the Gold name always starts with it, so nothing existing is overwritten. Guests can't use it.
 - New routes: `POST /api/builder/plan` and `POST /api/builder/land`. Everything else reuses the existing routes.
 
-## Phase 15: one file per layer (done 2026-12-16)
+## Phase 15: one file per layer
 
 - **Three layer files, one pipeline:** `backend/pipelines/bronze_pipeline.py`, `silver_pipeline.py` and `gold_pipeline.py`. Each file only builds its own layer and reads its own metadata table. Databricks reads all three as one pipeline and works out the order (Bronze, then Silver, then Gold).
 - **Pipeline folder in the workspace:** every deploy uploads the three files, a `README.md` (how it works, architecture, implementation) and `dashboards/<name>.sql` with the query behind every saved chart. The pipeline's root folder points there, so the Databricks pipeline editor shows all of it.
 - **Bundle:** `src/` has the three layer files and `src/dashboards/*.sql`; the bundle's `README.md` explains the pipeline and how to deploy it.
 - **Also new:** the File Upload page stores Excel as CSV and JSON Lines as a JSON array, so Bronze can ingest them; the AI Pipeline Builder accepts `.jsonl` and `.ndjson`; a public About page (setup steps for the admin only).
 
-## Phase 16: interactive data lineage (done 2026-12-16)
+## Phase 16: interactive data lineage
 
 - **Data Lineage page** (`/lineage`): a left-to-right map of every source, Bronze, Silver and Gold table and dashboard, built only from the app's metadata tables (nothing hardcoded).
 - **Interactive:** hover a box to light up its full upstream and downstream path; click it for details (key columns, checks, Gold SQL, charts), a live row count and sample rows; jump to the layer's page; search by name; hide layers; zoom.
 - Gold dependencies come from the form (base and join) and from the tables named in its SQL, so custom-SQL Gold tables are linked too. If one metadata table can't be read, the rest of the graph still shows with a warning.
 - New read-only routes: `GET /api/lineage` and `GET /api/lineage/tables/{layer}/{name}` (guests can view).
 
-## Phase 17: data profiling on upload (done 2026-12-16)
+## Phase 17: data profiling on upload
 
 - **Data profile on File Upload:** right after a file is chosen, every column gets its type, % filled, distinct count, top values (text), min/avg/max with a hover-able histogram (numbers) or date range (dates), plus file totals: rows, duplicate rows, completeness and a likely key column.
 - **Suggested Silver rules, no AI:** extra spaces → trim; the same value in different case → lower/upper; numbers or dates stored as text → cast (with every date format found); a few empty categories → fill with 'Unknown'; negative quantities/prices → a warn check; a filled, unique ID → the key plus a "not null" check. Each one says why, and all pass the same model as the Silver form.
 - **Use file profile on Silver:** one click profiles the source's latest landed file and loads the rules into the form. Nothing is saved until you click Save.
 - Runs in the backend with pandas on the file itself (no SQL warehouse, so it is fast and free). New routes: `POST /api/uploads/profile` and `GET /api/uploads/sources/{name}/profile`.
 
-## Phase 18: data quality history (done 2026-12-16)
+## Phase 18: data quality history
 
 - **Data Quality page** (`/quality`): how every Silver check did across the last 5, 10 or 25 pipeline runs.
 - **Interactive:** pass rate, failing checks, failed and dropped rows for the chosen run (with the change from the run before); a bar per run that you click to go back in time; a check table with each check's action (warn, drop, quarantine), a sparkline across runs, the change and its overall pass rate; search, table filter and "only failing"; click a check for its trend chart and per-run numbers.
 - Built on the run summaries Pipeline Monitoring already reads from the event log (and caches), so runs that were already looked at cost no extra warehouse time. Actions come from the saved Silver rules.
 - New read-only route: `GET /api/monitoring/quality?limit=10`.
 
-## Phase 19: scheduling from the UI (done 2026-12-16)
+## Phase 19: scheduling from the UI
 
 - **Schedule card on Pipeline Monitoring:** run the pipeline every 1–12 hours, daily at a time, or weekly on chosen days, in your time zone. It shows the schedule in plain words, the next 3 run times and the latest scheduled runs (with links to Databricks), and has Pause/Resume and Remove (asks first).
 - **How:** one Databricks job per catalog, `dataflow_medallion_<catalog> schedule`, with a single pipeline task, a Quartz cron, `max_concurrent_runs=1` and the tag `created_by=dataflow`. Saving deploys the pipeline first, so scheduled runs use the latest code; Silver and Gold rules are read from the metadata tables at run time. Removing the schedule deletes only that job, never the pipeline or tables.
 - **Cost:** each scheduled run uses serverless compute. On Free Edition it counts toward the daily usage limit; on a paid workspace it is billed like any pipeline run. The card says so next to the Save button.
 - New routes: `GET/PUT/DELETE /api/schedule` and `POST /api/schedule/pause` (guests can only read).
 
-## Phase 22: alerts and stopping a run (done 2026-12-16)
+## Phase 20: About page and guide updates
+
+- The About page and the in-app guide now cover lineage, data profiling, quality history and scheduling.
+
+## Phase 21: guide steps for the new pages
+
+- Step-by-step guide sections with screenshots for the data profile, Data Quality, Data Lineage and the schedule.
+
+## Phase 22: alerts and stopping a run
 
 - **Alerts page and bell:** one list of what needs attention: the current streak of failed pipeline runs, a failed scheduled job run, a paused schedule or one with no failure email, and Silver checks that started failing, at least doubled (and grew by 5+ rows), or a latest pass rate under 95%. Worked out on request from the run history, the schedule job and the quality history, so nothing is stored. The bell in the header shows the critical and warning count.
 - **Failure emails:** the Schedule card takes up to 5 email addresses and saves them as the job's own `email_notifications.on_failure`, so Databricks sends the email. No mail service, SMTP secret or extra cost. Runs started with Run pipeline are covered by the Alerts page, not by email.
 - **Stop a running pipeline from any page:** a status bar in the header shows a running pipeline with its state and run time, and Stop (asks first) cancels the active update. Databricks cannot pause a pipeline run; finished tables keep their data and the next run continues from the same checkpoints. Guests do not see Stop. The status check is a REST call (no SQL warehouse): every 5 s while running, every 60 s otherwise, and not while the tab is hidden.
 - New routes: `GET /api/alerts` and `POST /api/bronze/pipeline/stop`.
 
-## Phase 23: dashboard sharing and export (done 2026-12-16)
+## Phase 23: dashboard sharing and export
 
 - **Download:** every chart has CSV (the chart's numbers, with the real column names) and PNG (the drawing with its title, and the legend for a pie). Both are made in the browser from rows already loaded, so no extra query runs. CSV cells that look like spreadsheet formulas are written as text (CSV injection).
 - **Read-only links:** on a saved dashboard, Share makes a link that works for 1, 7 or 30 days: `/share/<catalog>/<token>`. Anyone with it sees the charts without logging in. The token is random (192 bits) and only its SHA-256 hash is stored, in `<catalog>.metadata.dashboard_shares` (made on first use), so the table never holds a working link and the link is shown once. Links can be revoked one by one, and deleting a dashboard removes its links.
@@ -155,7 +258,7 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **Who can share:** the admin, or anyone when login is off. Guests can't (read-only), and connected workspaces can't, because the backend does not keep their credentials. Set `ALLOW_SHARING=false` to switch every link off.
 - New routes: `GET/POST /api/dashboards/{name}/shares`, `DELETE /api/dashboards/{name}/shares/{share_id}`, and the public `GET /api/public/dashboards/{catalog}/{token}`.
 
-## Phase 24: any API to a table, with AI and a Databricks notebook (done 2026-12-16)
+## Phase 24: any API to a table, with AI and a Databricks notebook
 
 - **Finds the records in any JSON:** `api_shape.py` handles a list of records anywhere in the response (`data.items`, `features`) and column-style data, where each field is its own list (Open-Meteo `hourly`: item i of every list is row i). Single values outside the records, such as `latitude`, can be added to every row.
 - **AI proposes, code checks:** "Find records with AI" sends the model only the response's structure (keys, types, list sizes and a few short values; never the key or the whole response). The model answers with a plan (layout, path, extra values). The plan is checked against the real response before use, an invalid answer is retried once, and if the AI fails DataFlow's own rules pick the largest record list. No AI-written code runs.
@@ -164,9 +267,15 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **The key stays in the secret scope:** a key typed on the page is saved there first. The notebook reads it with `dbutils.secrets.get`, so it is never in the run's parameters, the notebook or our tables.
 - New routes: `POST /api/api-sources/detect`, `POST /api/api-sources/notebook-runs` and `GET /api/api-sources/notebook-runs/{run_id}` (only answers for runs DataFlow started in this catalog). `POST /api/api-sources/fetch` now finds the records itself when the path is empty.
 
+## Phase 25: delete a source
+
 - **Delete a source:** on Data Sources, open a source and click "Delete source…". `GET /api/sources/{name}/delete-check` shows what would go and what blocks it (Silver rules or a Gold table built on it, or a running pipeline) and changes nothing. `POST /api/sources/{name}/delete` with the name typed again removes the landed files, the upload log rows, the Bronze setup and any saved API key. The pipeline drops the Bronze table on its next run. Guests can't delete.
 
-## Phase 27: scheduled API refresh (done 2026-12-16)
+## Phase 26: guide for API sources
+
+- The guide explains which API button to use (Find records with AI, Run in Databricks, Fetch on server), lists free APIs to test with, and adds help for HTTP 429 and "Databricks could not reach".
+
+## Phase 27: scheduled API refresh
 
 - **Save an API source:** after "Find records with AI" or a run has worked, "Save for scheduled refresh" keeps the URL, the records plan and the auth header name in `<catalog>.metadata.api_sources` (up to 20). The key is not saved there: it stays in the Databricks secret scope.
 - **Refreshed by the schedule:** the per-catalog schedule job (Phase 19) gets one `api_<source>` notebook task per saved source marked "On schedule", chained one after another (Free Edition allows 5 tasks at a time), and then the pipeline task. Each task runs even if the one before failed, so one broken API does not stop the rest or the pipeline. Saving, removing or switching a source updates the job; a custom cron set outside DataFlow is left alone.
@@ -176,12 +285,19 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **Help on the page:** Data Sources opens with a foldable "How to pull data from an API" panel: the steps, fixes for common problems (429, blocked site, wrong records, 401/403, no new rows, no table) and a link to the full guide (`/guide#api` now opens at that section).
 - New routes: `GET /api/api-sources/saved`, `PUT`, `PATCH` and `DELETE /api/api-sources/saved/{name}`, `POST /api/api-sources/saved/{name}/run` and `POST /api/api-sources/saved/{name}/reset-watermark`.
 
-## Phase 28: AI fix for failing checks (done 2026-12-17)
+## Phase 28: AI fix for failing checks
 
 - **Suggest a fix with AI** on Data Quality, for any check that failed: the AI gets the check, the Bronze column types, the current rules and up to 8 failing rows (values cut to 60 characters, audit columns left out), and answers with a fix or "the data is bad".
 - **AI proposes, code checks:** the new condition goes through the same checks as a typed one; column rules and new derived columns are validated with the Silver models, may only use real columns, may not drop a column and never touch custom SQL. The changed rules are dry-run on the real table, so the page shows the failing rows now and with the fix. An answer that fails any of this is retried once.
 - **Apply fix** saves the whole Silver config with the normal Silver save (which dry-runs again). Nothing is saved before that. Guests don't see the button.
 - New route: `POST /api/ai/suggest/check-fix` with `source_name` and `check`.
+
+## Phase 29: delete Silver rules and Gold tables
+
+- **Delete Silver rules…** on the Silver page and **Delete Gold table…** on the Gold page, in two steps like Delete source: a check that changes nothing (`GET .../delete-check`), then the name typed again (`POST .../delete`).
+- Only the saved config row is removed. The pipeline drops the table on its next run, because it no longer defines it. Bronze, the landed files and the Silver tables a Gold table reads stay.
+- Blocked while something is built on top (a Gold table on that Silver source, a dashboard chart on that Gold table) or while the pipeline runs. So the order to remove a whole source is: dashboard charts, Gold, Silver, then Delete source. Guests don't see the buttons.
+- New routes: `GET /api/silver/sources/{name}/delete-check`, `POST /api/silver/sources/{name}/delete`, `GET /api/gold/tables/{name}/delete-check`, `POST /api/gold/tables/{name}/delete`.
 
 ## Future scope
 
@@ -211,7 +327,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 306 backend tests (1 skipped without PyYAML) and 132 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 312 backend tests (1 skipped without PyYAML) and 135 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.

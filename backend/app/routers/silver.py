@@ -1,9 +1,10 @@
 from typing import get_args
  
 from fastapi import APIRouter
+from pydantic import BaseModel, Field
  
 from app.schemas.silver import ActionType, CaseType, CastType, SilverConfigRequest
-from app.services import silver_service
+from app.services import layer_delete_service, silver_service
  
 router = APIRouter(prefix="/api/silver", tags=["silver"])
  
@@ -41,3 +42,18 @@ def preview(source_name: str, body: SilverConfigRequest):
 def save_config(source_name: str, body: SilverConfigRequest):
     return silver_service.save_config(source_name, body)
  
+
+class DeleteRequest(BaseModel):
+    confirm: str = Field(..., max_length=100)  # the source name, typed again
+
+
+@router.get("/sources/{source_name}/delete-check")
+def delete_check(source_name: str):
+    """What deleting the Silver rules would remove, and anything that blocks it. Changes nothing."""
+    return layer_delete_service.silver_delete_check(source_name)
+
+
+@router.post("/sources/{source_name}/delete")
+def delete_config(source_name: str, body: DeleteRequest):
+    """Deletes the Silver rules. The pipeline drops the Silver and quarantine tables on its next run."""
+    return layer_delete_service.delete_silver(source_name, body.confirm)

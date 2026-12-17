@@ -4,7 +4,11 @@ import { useEffect, useState } from 'react'
 import GoldPreview from '../components/gold/GoldPreview'
 import RuleListEditor from '../components/silver/RuleListEditor'
 import { Choice, Dropdown, TextField } from '../components/ui/FormControls'
-import { getGoldOptions, getSilverTables, listGoldTables, previewGold, saveGoldTable } from '../services/goldService'
+import {
+  deleteGoldTable, getGoldDeleteCheck, getGoldOptions, getSilverTables, listGoldTables, previewGold, saveGoldTable,
+} from '../services/goldService'
+import DeleteConfigPanel from '../components/ui/DeleteConfigPanel'
+import { getRole } from '../services/authToken'
 import { configFromForm, emptyForm, emptyMeasure, formFromConfig } from '../utils/goldRules'
 import { suggestGold } from '../services/aiSuggestService'
 
@@ -161,6 +165,25 @@ export default function GoldPage() {
             <p className="mt-1 text-xs text-gray-500">Letters, numbers and _ only. Saving an existing name updates it.</p>
           </div>
         </div>
+        {saved.some((s) => s.gold_name === form.name) && getRole() !== 'guest' && (
+          <DeleteConfigPanel
+            key={form.name}
+            name={form.name}
+            buttonText="Delete Gold table…"
+            title="Delete the Gold table"
+            load={getGoldDeleteCheck}
+            remove={deleteGoldTable}
+            describe={(c) => [
+              <>The saved definition of <code>{c.gold_name}</code>. The Silver tables it reads stay.</>,
+              <>The table <code>{c.gold_table}</code>, the next time the pipeline runs.</>,
+            ]}
+            onDeleted={(out) => {
+              update(emptyForm())
+              loadSaved()
+              setNotice(`Gold table ${out.gold_name} deleted. ${out.note}`)
+            }}
+          />
+        )}
       </section>
 
       <section className={card}>

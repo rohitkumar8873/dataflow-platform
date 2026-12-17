@@ -14,3 +14,9 @@ export const previewGold = (config) => apiClient.post('/api/gold/preview', confi
 
 export const saveGoldTable = (name, config) =>
   apiClient.put(`/api/gold/tables/${encodeURIComponent(name)}`, config, SAVE).then((r) => r.data)
+// Deleting a Gold table definition: check first (changes nothing), then delete with the name typed again
+export const getGoldDeleteCheck = (name) =>
+  apiClient.get(`/api/gold/tables/${encodeURIComponent(name)}/delete-check`, SLOW).then((r) => r.data)
+
+export const deleteGoldTable = (name, confirm) =>
+  apiClient.post(`/api/gold/tables/${encodeURIComponent(name)}/delete`, { confirm }, SLOW).then((r) => r.data)
