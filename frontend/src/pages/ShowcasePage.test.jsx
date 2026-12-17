@@ -20,6 +20,10 @@ vi.mock('../services/showcaseService', () => ({
   saveAskSettings: vi.fn(),
   rotateAskKey: vi.fn(),
   turnOffAsk: vi.fn(),
+  getLiveSettings: vi.fn(() => new Promise(() => {})), // the Live panel has its own tests
+  saveLiveSettings: vi.fn(),
+  rotateLiveKey: vi.fn(),
+  turnOffLive: vi.fn(),
 }))
 
 const stored = {

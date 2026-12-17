@@ -86,7 +86,7 @@ export default function AskPanel({ readOnly }) {
             disabled={Boolean(busy) || tables.length === 0}
             onClick={() => act('save', () => saveAskSettings(tables, limit),
               state.enabled ? 'Saved. Shared tables change at once; deploy again to update the example questions.'
-                : 'On. Deploy the site again (step 6) to show the question box.')}>
+                : 'On. Deploy the site again (step 7) to show the question box.')}>
             {busy === 'save' ? 'Saving…' : state.enabled ? 'Save changes' : 'Turn on'}
           </button>
           {state.enabled && (

@@ -4,6 +4,7 @@ import AskPanel from '../components/showcase/AskPanel'
 import CapturePanel from '../components/showcase/CapturePanel'
 import ErrorsEditor from '../components/showcase/ErrorsEditor'
 import ImagesPanel from '../components/showcase/ImagesPanel'
+import LivePanel from '../components/showcase/LivePanel'
 import PublishPanel from '../components/showcase/PublishPanel'
 import SectionEditor from '../components/showcase/SectionEditor'
 import SitePreview from '../components/showcase/SitePreview'
@@ -155,7 +156,12 @@ export default function ShowcasePage() {
       </section>
 
       <section className={card}>
-        <h2 className="text-lg font-semibold">6. Publish</h2>
+        <h2 className="text-lg font-semibold">6. Live dashboards (update after every run)</h2>
+        <LivePanel readOnly={readOnly} />
+      </section>
+
+      <section className={card}>
+        <h2 className="text-lg font-semibold">7. Publish</h2>
         <PublishPanel readOnly={readOnly} dirty={dirty} />
       </section>
 

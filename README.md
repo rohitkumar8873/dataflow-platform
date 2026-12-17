@@ -354,6 +354,13 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - **Cost:** each question uses the Databricks AI model endpoint and the SQL warehouse. That counts toward the Free Edition daily usage limit, or is billed on a paid workspace. Render's free plan sleeps when idle, so the first question can take up to a minute.
 - The site gets the API address from `PUBLIC_API_URL` if it's set, otherwise from the address the app called.
 
+## Phase 37: live dashboards on the showcase website
+
+- **Showcase site → 6. Live dashboards:** tick up to 6 saved dashboards, pick how often an open page checks for new data (5, 15, 30 or 60 minutes), turn it on, then deploy the site once. The site gets a **Live dashboards** card in Results: on load, and again on every check while the page is open, it calls `POST /api/public/live/{catalog}` and draws the charts (KPI, bar, line, pie, table) with the newest Gold data. Each pipeline run, scheduled (for example an hourly API source) or started by hand, shows up on the site without a redeploy.
+- **Cached per pipeline run:** at most once a minute the backend asks the Pipelines REST API (no SQL warehouse) for the newest completed, non validate-only run. It runs the saved chart queries again only when that run is new, so the warehouse starts once per run, not once per visitor. With no finished run to go by, it refreshes at most every 15 minutes. The page shows which run the data comes from and an **Updated** tag when new data arrives.
+- **Its own key, like Ask the data:** a random token that can only read the picked dashboards' chart numbers. Its SHA-256 hash is in `metadata.project_info` and the token is in the Databricks secret scope. It doesn't expire (unlike 1 to 30 day dashboard links); **Make a new key** stops the old one, and **Turn off** stops the live charts at once. Changing the picked dashboards takes effect on the next check, with no deploy.
+- **Locked down:** visitors get chart titles, types, column names and numbers only: never the SQL, table names, other tables, the workspace or a credential. Plain-text POST (no preflight), `Access-Control-Allow-Origin: *` on this route only, no cookies. Charts are drawn with DOM nodes and `textContent`, never `innerHTML`.
+
 ## Future scope
 
 - Alerts in Slack or Teams, and emails for quality drops and manual runs.
@@ -382,7 +389,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 366 backend tests (1 skipped without PyYAML) and 155 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 375 backend tests (1 skipped without PyYAML) and 159 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.

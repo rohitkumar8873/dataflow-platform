@@ -56,3 +56,10 @@ export const saveAskSettings = (tables, dailyLimit) =>
   apiClient.put('/api/showcase/ask', { tables, daily_limit: dailyLimit }, SLOW).then((r) => r.data)
 export const rotateAskKey = () => apiClient.post('/api/showcase/ask/rotate', {}, SLOW).then((r) => r.data)
 export const turnOffAsk = () => apiClient.delete('/api/showcase/ask', SLOW).then((r) => r.data)
+
+// Live dashboards on the site: settings only; the site's live key stays on the backend and goes only into the built site
+export const getLiveSettings = () => apiClient.get('/api/showcase/live', SLOW).then((r) => r.data)
+export const saveLiveSettings = (dashboards, refreshMinutes) =>
+  apiClient.put('/api/showcase/live', { dashboards, refresh_minutes: refreshMinutes }, SLOW).then((r) => r.data)
+export const rotateLiveKey = () => apiClient.post('/api/showcase/live/rotate', {}, SLOW).then((r) => r.data)
+export const turnOffLive = () => apiClient.delete('/api/showcase/live', SLOW).then((r) => r.data)

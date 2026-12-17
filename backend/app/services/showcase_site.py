@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 import json
 
-from app.services import project_info_service, public_ask_service, showcase_service as sc
+from app.services import live_dashboard_service, project_info_service, public_ask_service, showcase_service as sc
 
 TOKEN_RE = re.compile(r"(dapi[0-9a-f]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})", re.I)
 MIME = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
@@ -87,7 +87,8 @@ def _gallery(images: list[dict], inline: bool, blobs: dict) -> str:
     return f'<div class="gallery">{"".join(cards)}</div>' if cards else ""
 
 
-def render(data: dict, info: dict, facts: dict, blobs: dict, inline: bool, ask: dict | None = None) -> str:
+def render(data: dict, info: dict, facts: dict, blobs: dict, inline: bool, ask: dict | None = None,
+           live: dict | None = None) -> str:
     name = html.escape(info.get("name") or facts["catalog"])
     tagline = html.escape(info.get("tagline") or "")
     sections = data["sections"]
@@ -122,6 +123,8 @@ def render(data: dict, info: dict, facts: dict, blobs: dict, inline: bool, ask: 
             gallery = _gallery(by_kind("dashboard"), inline, blobs)
             if gallery:
                 parts.append(f'<article class="card wide reveal"><h3>Dashboards</h3>{gallery}</article>')
+        if anchor == "results" and live:
+            parts.append(LIVE_CARD)
         if anchor == "results" and ask:
             parts.append(_ask_card(ask))
         if anchor == "build":
@@ -147,7 +150,8 @@ def render(data: dict, info: dict, facts: dict, blobs: dict, inline: bool, ask: 
     built = datetime.now(timezone.utc).strftime("%d %b %Y")
     return PAGE.format(name=name, tagline=tagline, agenda=agenda, stats=stats, nav="".join(nav),
                        body="".join(blocks), built=built, catalog=html.escape(facts["catalog"]),
-                       ask_css=ASK_CSS if ask else "", ask_cta='<a class="ghost" href="#ask">Ask the data</a>' if ask else "", ask_script=_ask_script(ask) if ask else "")
+                       ask_css=ASK_CSS if ask else "", ask_cta='<a class="ghost" href="#ask">Ask the data</a>' if ask else "", ask_script=_ask_script(ask) if ask else "",
+                       live_css=LIVE_CSS if live else "", live_script=_live_script(live) if live else "")
 
 
 def _ask_card(ask: dict) -> str:
@@ -166,6 +170,11 @@ def _ask_card(ask: dict) -> str:
 def _ask_script(ask: dict) -> str:
     config = json.dumps({"api": ask["api"], "catalog": ask["catalog"], "token": ask["token"]}).replace("<", "\\u003c")
     return f'<script id="ask-config" type="application/json">{config}</script>' + ASK_SCRIPT
+
+
+def _live_script(live: dict) -> str:
+    config = json.dumps({k: live[k] for k in ("api", "catalog", "token", "refresh_seconds")}).replace("<", "\\u003c")
+    return f'<script id="live-config" type="application/json">{config}</script>' + LIVE_SCRIPT
 
 
 def _blobs(images: list[dict]) -> dict:
@@ -188,14 +197,25 @@ def _ask(api_url: str) -> dict | None:
     return {**config, "api": api_url.rstrip("/")} if config else None
 
 
+def _live(api_url: str) -> dict | None:
+    if not api_url:
+        return None
+    try:
+        config = live_dashboard_service.site_config()
+    except Exception:  # noqa: BLE001 - live charts are optional; the rest of the site still builds
+        return None
+    return {**config, "api": api_url.rstrip("/")} if config else None
+
+
 def build(inline: bool, api_url: str = "") -> tuple[str, dict]:
     """(index.html, {img/file: bytes}). inline=True puts the images inside the page (for the in-app preview).
-    api_url is this API's public address, for the "Ask the data" box (left out when it is off)."""
+    api_url is this API's public address, for the "Ask the data" box and the live dashboards (each left out
+    when it is off)."""
     data = sc.load()
     info = project_info_service.get_info()
     facts = sc.facts()
     blobs = _blobs(data["images"])
-    page = render(data, info, facts, blobs, inline, _ask(api_url))
+    page = render(data, info, facts, blobs, inline, _ask(api_url), _live(api_url))
     if TOKEN_RE.search(page):
         raise ValueError("Stopped: the site text contains something that looks like a token. Remove it and save.")
     files = {} if inline else {f"img/{i['file']}": blobs[i["id"]] for i in data["images"] if i["id"] in blobs}
@@ -288,6 +308,7 @@ footer {{ border-top:1px solid var(--line); color:var(--muted); font-size:14px; 
 .top-btn {{ position:fixed; right:18px; bottom:18px; border:none; background:var(--accent); color:#fff; width:42px; height:42px; border-radius:50%; font-size:18px; cursor:pointer; opacity:0; transition:opacity .3s; }}
 .top-btn.show {{ opacity:1; }}
 {ask_css}
+{live_css}
 @media (prefers-reduced-motion: reduce) {{ .reveal {{ opacity:1; transform:none; transition:none; }} html {{ scroll-behavior:auto; }} }}
 </style>
 </head>
@@ -362,6 +383,7 @@ try {{
 if (first) window.showTab(first.dataset.tab);
 </script>
 {ask_script}
+{live_script}
 </body>
 </html>
 """
@@ -468,5 +490,150 @@ ASK_SCRIPT = """<script>
   go.addEventListener('click', function () { ask(q.value); });
   q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ask(q.value); } });
   document.querySelectorAll('.idea').forEach(function (b) { b.onclick = function () { q.value = b.textContent; ask(b.textContent); }; });
+})();
+</script>"""
+
+# Live dashboards: the deployed page fetches the picked dashboards' chart data from the API on load and every few
+# minutes, so each finished pipeline run (scheduled or by hand) shows up without deploying the site again.
+# Drawn like the question box: SVG and table nodes built with textContent, never innerHTML.
+LIVE_CARD = ('<article class="card wide reveal" id="live"><h3>Live dashboards <span class="livedot" aria-hidden="true">'
+             '</span></h3><p>These charts read the Gold tables directly and update by themselves after every '
+             'pipeline run. No refresh or redeploy needed.</p><p class="livemeta" id="livemeta" role="status">'
+             'Loading the latest data… the first load can take a minute while the server wakes up.</p>'
+             '<div id="liveboards"></div></article>')
+
+LIVE_CSS = """
+#live { scroll-margin-top:72px; }
+.livedot { display:inline-block; width:9px; height:9px; border-radius:50%; background:#16a34a; margin-left:6px; vertical-align:middle; box-shadow:0 0 0 0 rgba(22,163,74,.6); animation:livepulse 2s infinite; }
+@keyframes livepulse { 0% { box-shadow:0 0 0 0 rgba(22,163,74,.6); } 70% { box-shadow:0 0 0 8px rgba(22,163,74,0); } 100% { box-shadow:0 0 0 0 rgba(22,163,74,0); } }
+.livemeta { color:var(--muted); font-size:14px; min-height:1.4em; }
+.livemeta.bad { color:#dc2626; }
+.livemeta .fresh { background:#dcfce7; color:#166534; border-radius:999px; padding:1px 8px; margin-left:6px; font-size:12px; }
+.liveboard h4 { margin:18px 0 10px; font-size:16px; }
+.livegrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:14px; }
+.livechart { border:1px solid var(--line); border-radius:14px; padding:14px 16px; background:var(--bg); }
+.livechart h5 { margin:0 0 8px; font-size:14px; }
+.livechart .kpi { font-size:40px; font-weight:700; color:var(--accent); margin:8px 0 0; }
+.livechart .kpil { color:var(--muted); font-size:13px; }
+.livechart svg { width:100%; height:auto; display:block; }
+.livechart svg text { fill:var(--muted); font-size:11px; }
+.livechart .legend { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12px; color:var(--muted); margin-top:6px; }
+.livechart .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:middle; }
+.livechart table { border-collapse:collapse; width:100%; font-size:13px; }
+.livechart th, .livechart td { border-bottom:1px solid var(--line); padding:4px 6px; text-align:left; }
+.livechart .tablewrap { max-height:260px; overflow:auto; }
+.livechart .err { color:#dc2626; font-size:13px; border:none; padding:0; margin:0; }
+@media (prefers-reduced-motion: reduce) { .livedot { animation:none; } }
+"""
+
+LIVE_SCRIPT = """<script>
+(function () {
+  var cfg = JSON.parse(document.getElementById('live-config').textContent);
+  var meta = document.getElementById('livemeta'), boards = document.getElementById('liveboards');
+  var SVG = 'http://www.w3.org/2000/svg', COLORS = ['#4f46e5', '#0ea5e9', '#16a34a', '#f59e0b', '#dc2626', '#9333ea', '#0d9488', '#db2777'];
+  var every = Math.max(60, Number(cfg.refresh_seconds) || 900) * 1000, lastLoaded = null, lastFetch = 0, busy = false;
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function sv(tag, attrs) { var e = document.createElementNS(SVG, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+  function fmt(v) { var n = Number(v); if (v === null || v === undefined || v === '' || !isFinite(n)) return v === null || v === undefined ? '' : String(v); return Math.abs(n) >= 1000 ? n.toLocaleString(undefined, { maximumFractionDigits: 0 }) : String(Math.round(n * 100) / 100); }
+  function when(iso) { if (!iso) return ''; var d = new Date(/Z|[+-]\\d\\d:\\d\\d$/.test(iso) ? iso : iso + 'Z'); return isNaN(d) ? '' : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+  function label(r) { return r.label === null || r.label === undefined ? 'null' : String(r.label); }
+  function table(rows, c) {
+    var wrap = el('div', 'tablewrap'), t = el('table'), head = el('tr');
+    head.appendChild(el('th', '', c.dimension || '')); head.appendChild(el('th', '', c.agg + '(' + c.metric + ')')); t.appendChild(head);
+    rows.forEach(function (r) { var tr = el('tr'); tr.appendChild(el('td', '', label(r))); tr.appendChild(el('td', '', fmt(r.value))); t.appendChild(tr); });
+    wrap.appendChild(t); return wrap;
+  }
+  function bars(rows) {
+    var w = 460, rowH = 26, left = 120, max = Math.max.apply(null, rows.map(function (r) { return Math.abs(Number(r.value)) || 0; })) || 1;
+    var s = sv('svg', { viewBox: '0 0 ' + w + ' ' + (rows.length * rowH + 6), role: 'img' });
+    rows.forEach(function (r, i) {
+      var y = i * rowH + 4, len = Math.max(2, (Math.abs(Number(r.value)) || 0) / max * (w - left - 70));
+      var name = sv('text', { x: left - 6, y: y + 15, 'text-anchor': 'end' }); name.textContent = label(r).slice(0, 18); s.appendChild(name);
+      s.appendChild(sv('rect', { x: left, y: y + 3, width: len, height: rowH - 9, rx: 4, fill: 'var(--accent)' }));
+      var val = sv('text', { x: left + len + 6, y: y + 15 }); val.textContent = fmt(r.value); s.appendChild(val);
+    });
+    return s;
+  }
+  function line(rows) {
+    var w = 460, h = 200, pad = 34, data = rows.slice().sort(function (a, b) { return label(a) < label(b) ? -1 : 1; });
+    var nums = data.map(function (r) { return Number(r.value) || 0; });
+    var lo = Math.min.apply(null, nums.concat(0)), hi = Math.max.apply(null, nums) || 1;
+    var x = function (i) { return pad + (data.length < 2 ? (w - 2 * pad) / 2 : i * (w - 2 * pad) / (data.length - 1)); };
+    var y = function (v) { return h - pad - (v - lo) / ((hi - lo) || 1) * (h - 2 * pad); };
+    var s = sv('svg', { viewBox: '0 0 ' + w + ' ' + h, role: 'img' });
+    s.appendChild(sv('line', { x1: pad, y1: h - pad, x2: w - pad, y2: h - pad, stroke: 'var(--line)' }));
+    s.appendChild(sv('polyline', { points: nums.map(function (v, i) { return x(i) + ',' + y(v); }).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2 }));
+    nums.forEach(function (v, i) { s.appendChild(sv('circle', { cx: x(i), cy: y(v), r: 3, fill: 'var(--accent)' })); });
+    [[0, 'start'], [data.length - 1, 'end']].forEach(function (p) {
+      if (!data[p[0]]) return; var t = sv('text', { x: x(p[0]), y: h - 10, 'text-anchor': p[1] }); t.textContent = label(data[p[0]]).slice(0, 16); s.appendChild(t);
+    });
+    var top = sv('text', { x: 4, y: y(hi) + 4 }); top.textContent = fmt(hi); s.appendChild(top);
+    return s;
+  }
+  function pie(rows) {
+    var wrap = el('div'), total = rows.reduce(function (a, r) { return a + Math.max(0, Number(r.value) || 0); }, 0) || 1;
+    var s = sv('svg', { viewBox: '-110 -110 220 220', role: 'img', style: 'max-width:240px;margin:auto' }), angle = -Math.PI / 2;
+    var legend = el('div', 'legend');
+    rows.forEach(function (r, i) {
+      var part = Math.max(0, Number(r.value) || 0) / total, color = COLORS[i % COLORS.length];
+      if (part >= 0.9999) s.appendChild(sv('circle', { cx: 0, cy: 0, r: 100, fill: color }));
+      else if (part > 0) {
+        var end = angle + part * 2 * Math.PI, big = part > 0.5 ? 1 : 0;
+        s.appendChild(sv('path', { d: 'M0,0 L' + 100 * Math.cos(angle) + ',' + 100 * Math.sin(angle) + ' A100,100 0 ' + big + ' 1 ' + 100 * Math.cos(end) + ',' + 100 * Math.sin(end) + ' Z', fill: color }));
+        angle = end;
+      }
+      var item = el('span'), dot = el('i'); dot.style.background = color; item.appendChild(dot);
+      item.appendChild(document.createTextNode(label(r).slice(0, 20) + ' ' + Math.round(part * 100) + '%')); legend.appendChild(item);
+    });
+    wrap.appendChild(s); wrap.appendChild(legend); return wrap;
+  }
+  function chart(c) {
+    var card = el('div', 'livechart'); card.appendChild(el('h5', '', c.title));
+    var rows = c.rows || [];
+    if (c.error || !c.rows) card.appendChild(el('p', 'err', c.error || 'This chart could not be loaded.'));
+    else if (!rows.length) card.appendChild(el('p', '', 'No rows yet.'));
+    else if (c.type === 'kpi') { card.appendChild(el('p', 'kpi', fmt(rows[0].value))); card.appendChild(el('p', 'kpil', c.agg + ' of ' + c.metric)); }
+    else if (c.type === 'bar') card.appendChild(bars(rows));
+    else if (c.type === 'line') card.appendChild(line(rows));
+    else if (c.type === 'pie') card.appendChild(pie(rows));
+    else card.appendChild(table(rows, c));
+    return card;
+  }
+  function draw(data) {
+    while (boards.firstChild) boards.removeChild(boards.firstChild);
+    (data.dashboards || []).forEach(function (d) {
+      var box = el('div', 'liveboard'), grid = el('div', 'livegrid');
+      box.appendChild(el('h4', '', d.name));
+      d.charts.forEach(function (c) { grid.appendChild(chart(c)); });
+      box.appendChild(grid); boards.appendChild(box);
+    });
+  }
+  function say(data, changed) {
+    meta.className = 'livemeta';
+    var text = data.run && data.run.started_at ? 'Data from the pipeline run of ' + when(data.run.started_at) : 'Data loaded ' + when(data.loaded_at);
+    meta.textContent = text + ' · checks for new data every ' + Math.round(every / 60000) + ' min';
+    if (changed) meta.appendChild(el('span', 'fresh', 'Updated'));
+  }
+  function load() {
+    if (busy) return; busy = true; lastFetch = Date.now();
+    fetch(cfg.api + '/api/public/live/' + encodeURIComponent(cfg.catalog), {
+      method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token: cfg.token })
+    }).then(function (r) { return r.json().then(function (b) { return { ok: r.ok, status: r.status, body: b }; }); })
+      .then(function (r) {
+        if (r.status === 404) { meta.className = 'livemeta bad'; meta.textContent = r.body.detail || 'Live data is switched off.'; clearInterval(timer); return; }
+        if (!r.ok) throw new Error(r.body.detail || 'Live data could not be loaded.');
+        var changed = lastLoaded !== null && r.body.loaded_at !== lastLoaded;
+        if (lastLoaded === null || changed) draw(r.body);
+        lastLoaded = r.body.loaded_at; say(r.body, changed);
+      })
+      .catch(function (e) {
+        meta.className = 'livemeta bad';
+        meta.textContent = (e.message === 'Failed to fetch' ? 'The server could not be reached.' : e.message) + ' Trying again in a few minutes.';
+      })
+      .then(function () { busy = false; });
+  }
+  var timer = setInterval(function () { if (!document.hidden) load(); }, every);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - lastFetch > every) load(); });
+  load();
 })();
 </script>"""

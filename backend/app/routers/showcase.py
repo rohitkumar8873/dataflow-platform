@@ -3,7 +3,9 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field, SecretStr
 
 from app.core.config import get_settings
-from app.services import project_info_service, public_ask_service, showcase_service, showcase_site, vercel_service
+from app.services import (
+    live_dashboard_service, project_info_service, public_ask_service, showcase_service, showcase_site, vercel_service,
+)
 
 router = APIRouter(prefix="/api/showcase", tags=["showcase"])
 
@@ -36,6 +38,11 @@ def _api_url(request: Request) -> str:
         return configured
     proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
     return f"{proto}://{request.headers.get('host', request.url.netloc)}"
+
+
+class LiveSettings(BaseModel):
+    dashboards: list[str] = Field(..., min_length=1, max_length=live_dashboard_service.MAX_DASHBOARDS)
+    refresh_minutes: int = Field(15, ge=1, le=60)
 
 
 class DeployRequest(BaseModel):
@@ -132,3 +139,26 @@ def ask_rotate():
 def ask_disable():
     """Off at once: the deployed site's box answers 'switched off' until it is turned on and deployed again."""
     return public_ask_service.disable()
+
+
+# ---------- live dashboards on the site ----------
+@router.get("/live")
+def live_settings():
+    return live_dashboard_service.settings()
+
+
+@router.put("/live")
+def live_enable(body: LiveSettings):
+    """Turns live dashboards on (or changes them). Deploy the site once to show them; new data needs no deploy."""
+    return live_dashboard_service.enable(body.dashboards, body.refresh_minutes)
+
+
+@router.post("/live/rotate")
+def live_rotate():
+    return live_dashboard_service.rotate()
+
+
+@router.delete("/live")
+def live_disable():
+    """Off at once: the deployed site keeps its last pictures and says live data is switched off."""
+    return live_dashboard_service.disable()
