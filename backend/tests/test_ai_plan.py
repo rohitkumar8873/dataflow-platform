@@ -76,10 +76,20 @@ def test_missing_charts_get_a_fallback(fake_chat):
     assert len(charts) == 1 and charts[0]["dimension"] == "city" and charts[0]["metric"] == "revenue"
 
 
-def test_plan_without_usable_measures_is_retried_then_fails(fake_chat):
+def test_plan_without_usable_measures_is_retried_with_the_reason_then_counts_rows(fake_chat):
     replies, calls = fake_chat
-    bad = {"config": {"silver": {}, "gold_name": "x", "gold": {"measures": [{"name": "n", "func": "sum", "column": "nope"}]}}}
-    replies.extend(["not json", json.dumps(bad)])
+    bad = {"config": {"silver": {"primary_keys": ["order_id"]}, "gold_name": "x",
+                      "gold": {"measures": [{"name": "n", "func": "sum", "column": "nope"}]}}}
+    replies.extend([json.dumps(bad), json.dumps(bad)])
+    plan = plan_service.make_plan("orders", PREVIEW)
+    assert len(calls) == 2 and "measure columns: nope" in calls[1][1] and "unit_price" in calls[1][1]
+    assert plan["gold"]["measures"] == [{"name": "row_count", "func": "count", "column": "order_id"}]
+    assert plan["charts"][0]["metric"] == "row_count"
+
+
+def test_plan_that_is_never_json_fails(fake_chat):
+    replies, calls = fake_chat
+    replies.extend(["not json", "still not json"])
     with pytest.raises(ValueError, match="plan wasn't valid"):
         plan_service.make_plan("orders", PREVIEW)
     assert len(calls) == 2 and "previous answer was invalid" in calls[1][1]
@@ -171,3 +181,24 @@ def test_one_source_uses_the_single_file_plan(fake_chat):
     replies.append(json.dumps(GOOD))
     plan = plan_service.make_multi_plan({"orders": PREVIEW})
     assert plan["extra_sources"] == [] and plan["gold_name"] == "orders_revenue_by_city"
+
+
+def test_multi_plan_measuring_a_source_that_is_not_joined_is_retried(fake_multi_chat):
+    replies, calls = fake_multi_chat
+    bad = json.loads(json.dumps(MULTI))
+    bad["config"]["gold"].update(base="customers", joins=[], group_by=["city"])  # amount is in orders, not joined
+    replies.extend([json.dumps(bad), json.dumps(MULTI)])
+    plan = plan_service.make_multi_plan({"orders": ORDERS, "customers": CUSTOMERS})
+    assert "measure columns: amount" in calls[1][1] and "city, customer_id" in calls[1][1]
+    assert plan["source_name"] == "orders" and plan["gold"]["measures"][0]["column"] == "amount"
+
+
+def test_multi_plan_falls_back_to_a_row_count_on_the_retry(fake_multi_chat):
+    replies, _ = fake_multi_chat
+    bad = json.loads(json.dumps(MULTI))
+    bad["config"]["gold"].update(base="customers", joins=[], group_by=["city"])
+    replies.extend([json.dumps(bad), json.dumps(bad)])
+    plan = plan_service.make_multi_plan({"orders": ORDERS, "customers": CUSTOMERS})
+    assert plan["source_name"] == "customers"
+    assert plan["gold"]["measures"] == [{"name": "row_count", "func": "count", "column": "customer_id"}]
+    assert plan["gold"]["group_by"] == ["city"] and plan["charts"][0]["dimension"] == "city"

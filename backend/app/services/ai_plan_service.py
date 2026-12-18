@@ -138,7 +138,9 @@ Rules:
   is 0, or of the n-th join when left_table is n), "right_key" (a column of the joined source) and "how": "left".
   Join on ID columns whose sample values match. Do not set catalog, base_catalog, join (singular) or custom_sql.
   group_by: 1-2 descriptive columns, measures: 1-4 aggregations with snake_case names. Use Silver column names
-  (after renames). When a column name is in several joined tables, the base table's is used, then the joins in order.
+  (after renames). Every group_by and measure column must belong to the base or to a source in joins: to measure
+  another source's column, join that source (or make it the base). When a column name is in several joined tables,
+  the base table's is used, then the joins in order.
 - charts: table must be the gold_name. dimension must be one of gold.group_by, metric must be one of the measure names.
   Use type "kpi" (no dimension) for one headline total, "bar" for comparing categories, "line" only for dates.
 {goal}
@@ -202,7 +204,27 @@ def _check_silver(raw, bronze: list[str]) -> tuple[SilverConfigRequest, list[str
     return silver, silver_out
 
 
-def check_plan(answer: dict, source_name: str, bronze: list[str]) -> dict:
+def _measures(gold_raw: dict, ordered: list[str], usable: set[str], keys: list[str], lenient: bool) -> list[dict]:
+    """The AI's measures whose column the Gold table can read.
+
+    When none is left: the first answer is refused with the reason and the usable columns, so the retry can fix it.
+    On the retry (lenient) the plan falls back to counting rows, which always works and can be edited.
+    """
+    raw = [m for m in gold_raw.get("measures", []) if isinstance(m, dict)]
+    kept = [m for m in raw if m.get("column") in usable]
+    if kept:
+        return kept
+    if not lenient:
+        unknown = ", ".join(str(m.get("column")) for m in raw) or "none given"
+        raise ValueError(
+            f"no Gold measure uses a column the Gold table can read (measure columns: {unknown}). Use only these "
+            f"Silver column names (after renames, from the base and the joined sources): {', '.join(sorted(usable))}")
+    column = next((k for k in keys if k in usable), None) or next(c for c in ordered if c in usable)
+    name = "row_count" if "row_count" not in gold_raw.get("group_by", []) else "rows_total"
+    return [{"name": name, "func": "count", "column": column}]
+
+
+def check_plan(answer: dict, source_name: str, bronze: list[str], lenient: bool = False) -> dict:
     """Validate one AI answer. Drops unknown columns; raises ValueError when the plan can't be used."""
     plan = answer.get("config", answer)
     if not isinstance(plan, dict):
@@ -213,8 +235,8 @@ def check_plan(answer: dict, source_name: str, bronze: list[str]) -> dict:
     gold_raw.update(base=source_name, join=None)
     gold_raw.pop("custom_sql", None)  # never from the AI
     gold_raw["group_by"] = [c for c in gold_raw.get("group_by", []) if c in usable]
-    gold_raw["measures"] = [m for m in gold_raw.get("measures", []) if isinstance(m, dict) and m.get("column") in usable]
-    gold = GoldConfigRequest.model_validate(gold_raw)  # raises when no measure is left
+    gold_raw["measures"] = _measures(gold_raw, silver_out, usable, silver.primary_keys, lenient)
+    gold = GoldConfigRequest.model_validate(gold_raw)
 
     gold_name = _gold_name(plan.get("gold_name"), source_name)
     return {"silver": silver.model_dump(mode="json"), "gold_name": gold_name, "gold": gold.model_dump(mode="json"),
@@ -247,7 +269,7 @@ def _check_joins(raw_joins, base: str, outputs: dict[str, list[str]]) -> list[di
     return joins
 
 
-def check_multi_plan(answer: dict, bronze_by_source: dict[str, list[str]]) -> dict:
+def check_multi_plan(answer: dict, bronze_by_source: dict[str, list[str]], lenient: bool = False) -> dict:
     """Validate one AI answer for several sources. Same trims as check_plan, plus the joins between them."""
     plan = answer.get("config", answer)
     if not isinstance(plan, dict):
@@ -267,8 +289,9 @@ def check_multi_plan(answer: dict, bronze_by_source: dict[str, list[str]]) -> di
     gold_raw.update(base=base, base_catalog=None, join=None, joins=joins)
     gold_raw.pop("custom_sql", None)  # never from the AI
     gold_raw["group_by"] = [c for c in gold_raw.get("group_by", []) if c in usable]
-    gold_raw["measures"] = [m for m in gold_raw.get("measures", []) if isinstance(m, dict) and m.get("column") in usable]
-    gold = GoldConfigRequest.model_validate(gold_raw)  # raises when no measure is left
+    ordered = [c for name in [base, *(j["source"] for j in joins)] for c in outputs[name]]
+    gold_raw["measures"] = _measures(gold_raw, ordered, usable, silvers[base].primary_keys, lenient)
+    gold = GoldConfigRequest.model_validate(gold_raw)
 
     gold_name = _gold_name(plan.get("gold_name"), base)
     extra = [{"source_name": name, "bronze_columns": bronze, "silver": silvers[name].model_dump(mode="json")}
@@ -284,7 +307,7 @@ def _ask(system: str, user: str, check, **chat_options) -> tuple[dict, dict]:
     for attempt in range(2):
         try:
             answer = ai.extract_json(reply)
-            return check(answer), answer
+            return check(answer, attempt == 1), answer  # the retry may fall back to a row count
         except ValueError as error:  # json errors and pydantic ValidationError are both ValueErrors
             if attempt == 1:
                 raise ValueError(
@@ -304,7 +327,7 @@ def make_plan(source_name: str, preview: dict, instruction: str | None = None) -
     system = _system(source_name, instruction)
     user = _user(source_name, [c for c in columns if c["type"] != "audit"], sample_rows(preview))
 
-    plan, answer = _ask(system, user, lambda a: check_plan(a, source_name, bronze))
+    plan, answer = _ask(system, user, lambda a, lenient: check_plan(a, source_name, bronze, lenient))
     return {"source_name": source_name, "bronze_columns": bronze, **plan, "extra_sources": [],
             "explanation": str(answer.get("explanation", ""))[:1000]}
 
@@ -324,6 +347,6 @@ def make_multi_plan(previews: dict[str, dict], instruction: str | None = None) -
         bronze_by_source[name] = [c["name"] for c in columns]
         parts.append(_user(name, [c for c in columns if c["type"] != "audit"], sample_rows(preview, rows)))
     system = _multi_system(list(previews), instruction)
-    plan, answer = _ask(system, "\n\n".join(parts), lambda a: check_multi_plan(a, bronze_by_source),
+    plan, answer = _ask(system, "\n\n".join(parts), lambda a, lenient: check_multi_plan(a, bronze_by_source, lenient),
                         max_tokens=MULTI_MAX_TOKENS)
     return {**plan, "explanation": str(answer.get("explanation", ""))[:1000]}
