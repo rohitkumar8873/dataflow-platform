@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react'
 import { Routes, Route, useLocation } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
 import PlaceholderPage from './pages/PlaceholderPage'
@@ -24,6 +25,8 @@ import AlertsPage from './pages/AlertsPage'
 import SharedDashboardPage from './pages/SharedDashboardPage'
 import ShowcasePage from './pages/ShowcasePage'
 import BiDashboardsPage from './pages/BiDashboardsPage'
+// Loaded only when opened: the SQL editor (CodeMirror) is the biggest page
+const SqlEditorPage = lazy(() => import('./pages/SqlEditorPage'))
 
 // Modules that have a real page. Anything not listed shows the placeholder.
 const pageComponents = {
@@ -44,6 +47,7 @@ const pageComponents = {
   '/about': AboutPage,
   '/showcase': ShowcasePage,
   '/bi': BiDashboardsPage,
+  '/sql': SqlEditorPage,
 }
 
 function App() {
@@ -66,7 +70,9 @@ function App() {
                 path={item.path}
                 element={
                   Page ? (
-                    <Page />
+                    <Suspense fallback={<p className="text-sm text-slate-500">Loading…</p>}>
+                      <Page />
+                    </Suspense>
                   ) : (
                     <PlaceholderPage title={item.label} description={item.description} phase={item.phase} />
                   )

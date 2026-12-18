@@ -26,7 +26,7 @@ GUEST = "guest"
 USER = "user"
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Read-only routes a guest still may not see (workspace identity and connection details)
-GUEST_BLOCKED_PREFIXES = ("/api/databricks",)
+GUEST_BLOCKED_PREFIXES = ("/api/databricks", "/api/sql/")  # the SQL Editor reads every catalog
 # Unity Catalog names we accept from the browser: letters, digits and _ (safe to quote everywhere)
 CATALOG_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 

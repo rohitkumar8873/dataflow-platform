@@ -25,6 +25,7 @@ from app.routers import public_live as public_live_router
 from app.routers import bi as bi_router
 from app.routers import public_bi as public_bi_router
 from app.routers import db_sources as db_sources_router
+from app.routers import sql_editor as sql_editor_router
 
 settings = get_settings()
 setup_logging()
@@ -57,6 +58,7 @@ app.include_router(uploads.router, dependencies=protected)
 app.include_router(sources.router, dependencies=protected)
 app.include_router(api_sources_router.router, dependencies=protected)
 app.include_router(db_sources_router.router, dependencies=protected)
+app.include_router(sql_editor_router.router, dependencies=protected)
 app.include_router(github_router.router, dependencies=protected)
 app.include_router(bronze.router, dependencies=protected)
 app.include_router(setup_router.router, dependencies=protected)

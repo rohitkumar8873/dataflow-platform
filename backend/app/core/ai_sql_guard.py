@@ -89,6 +89,40 @@ def check_sql(sql: str, catalog: str, allowed_schemas: set[str], max_rows: int) 
     return tree.sql(dialect=DIALECT)
 
 
+def parse_editor_query(sql: str, default_catalog: str) -> exp.Query:
+    """For the SQL Editor: one read-only query over ANY catalog the login can read. Comments are allowed
+    (they are left out of the SQL that runs). Two-part names (schema.table) mean the project's catalog."""
+    text = (sql or "").strip()
+    try:
+        statements = [s for s in sqlglot.parse(text, read=DIALECT) if s is not None]
+    except ParseError as exc:
+        raise UnsafeSQL(f"The SQL could not be parsed: {str(exc).splitlines()[0]}") from exc
+    if not statements:
+        raise UnsafeSQL("The SQL is empty.")
+    if len(statements) != 1:
+        raise UnsafeSQL("Run one statement at a time: select the one you want and press Run.")
+    tree = statements[0]
+    if not isinstance(tree, exp.Query):
+        raise UnsafeSQL("The SQL Editor is read-only: only SELECT queries (WITH, UNION, VALUES too) can run.")
+    for node in tree.walk():
+        if isinstance(node, WRITE_NODES):
+            raise UnsafeSQL(f"'{node.key.upper()}' is not allowed. The SQL Editor is read-only.")
+        if isinstance(node, exp.Func) and _function_name(node) in BLOCKED_FUNCTIONS:
+            raise UnsafeSQL(f"The function '{_function_name(node)}' is not allowed.")
+    cte_names = {cte.alias_or_name.lower() for cte in tree.find_all(exp.CTE)}
+    for table in tree.find_all(exp.Table):
+        if not isinstance(table.this, exp.Identifier):
+            raise UnsafeSQL("Table functions are not allowed. Query tables by name.")
+        if not table.db:
+            if table.name.lower() in cte_names:
+                continue
+            raise UnsafeSQL(f"Write the table as catalog.schema.table (or schema.table for the "
+                            f"'{default_catalog}' catalog): '{table.name}' alone is ambiguous.")
+        if not table.catalog:
+            table.set("catalog", exp.to_identifier(default_catalog))
+    return tree
+
+
 def check_custom_sql(sql: str, catalog: str, allowed_schemas: set[str], local_tables: set[str] | frozenset[str] = frozenset()) -> str:
     """For SQL saved into the pipeline: the same safety rules, but no LIMIT (it builds whole tables)."""
     return parse_select(sql, catalog, allowed_schemas, local_tables).sql(dialect=DIALECT)

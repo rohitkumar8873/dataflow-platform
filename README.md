@@ -118,6 +118,7 @@ GitHub (public) ──push──> GitHub Actions CI (pytest · ESLint · Vitest 
 - Guest (read-only) and connect-your-own-workspace logins.
 - AI-suggested Silver/Gold configs, and AI questions scoped to one table.
 - An HTTPS API source connector with keys in Databricks secrets.
+- A read-only SQL Editor over every catalog the login can read, with a catalog browser, tabs, history, saved queries, CSV and quick charts.
 - Database connectors (PostgreSQL, MySQL, MariaDB, SQL Server): read-only pulls of a table into the landing volume and Bronze, by hand or on a schedule, with logins in Databricks secrets.
 - Databricks Asset Bundle and full project export, push to GitHub, and CD with GitHub Actions.
 - AI Pipeline Builder: one or more files (CSV, Excel, JSON or Parquet) become Bronze, Silver, Gold and a dashboard from one AI plan and one Build click.
@@ -622,6 +623,20 @@ ALTER ROLE db_datareader ADD MEMBER dataflow_reader;
 
 **How to connect:** Nothing new.
 
+## Phase 42: SQL Editor
+
+- **SQL Editor** (left menu) works like the Databricks SQL editor. On the left, a catalog browser lists every catalog the Databricks login can read: open a catalog, schema and table to see columns and types, and click any name to put it into the query (names that need them get backticks). On the right: query tabs, the editor (CodeMirror 6, MIT: highlighting, line numbers, bracket matching, autocomplete of keywords and of every table and column you have opened), **Run** or Ctrl/Cmd+Enter (only the selected text if you select some), **Format**, **Save**, **Saved queries** and **History**.
+- **Results** come back in a grid with the row count and run time: click a column to sort, **Download CSV**, or switch to **Chart** (bar, line, pie or KPI; pick the label column and a number column, summed per label).
+- **Read-only:** every query is parsed and checked with the same sqlglot guard as the AI assistant: exactly one `SELECT` (`WITH`, `UNION` and `VALUES` too), nothing that writes or changes anything (`INSERT`, `UPDATE`, `DELETE`, `MERGE`, `CREATE`, `DROP`, `ALTER`, `GRANT`, `SET`, `USE`...), no table functions (`read_files`...) and no risky functions (`secret`, `http_request`...). Comments are fine in the editor; they are left out of the SQL that runs. Tables are written `catalog.schema.table`, or `schema.table` for the project's catalog. At most 1,000 rows come back (`SQL_EDITOR_MAX_ROWS`; a bigger `LIMIT` is capped and the grid says so) and the warehouse stops a query after 2 minutes (`SQL_EDITOR_TIMEOUT_SECONDS`). Which catalogs can be read is decided by Unity Catalog permissions of the Databricks login.
+- **Who can use it:** the admin login and connected users (on their own workspace). Guests can't: the page says so and the backend answers 403 on `/api/sql/`.
+- **Kept where:** saved queries in `<catalog>.metadata.saved_queries` (shared by everyone who logs in to this catalog); open tabs and the last 20 runs only in this browser.
+- **Cost:** each Run uses the SQL warehouse, which counts toward the Free Edition daily limit. Browsing catalogs, formatting and the editor itself don't start the warehouse.
+- New routes: `POST /api/sql/run`, `POST /api/sql/format`, `GET /api/sql/catalogs`, `GET /api/sql/schemas?catalog=`, `GET /api/sql/tables?catalog=&schema=`, `GET /api/sql/columns?catalog=&schema=&table=`, `GET /api/sql/saved`, `PUT|DELETE /api/sql/saved/{name}`.
+
+**How to use:** **SQL Editor** → open `samples` → `nyctaxi` → `trips` in the browser (or your own Gold tables) → write a query such as `SELECT pickup_zip, count(*) AS trips FROM samples.nyctaxi.trips GROUP BY 1 ORDER BY 2 DESC` → Ctrl/Cmd+Enter → sort the grid, **Chart** or **Download CSV** → **Save** to keep it.
+
+**How to connect:** Nothing new.
+
 ## Future scope
 
 - Alerts in Slack or Teams, and emails for quality drops and manual runs.
@@ -650,7 +665,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 410 backend tests (1 skipped without PyYAML, and 2 live database tests skipped unless `DATAFLOW_TEST_POSTGRES` / `DATAFLOW_TEST_MYSQL` are set, see `tests/test_db_sources.py`) and 171 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 446 backend tests (1 skipped without PyYAML, and 2 live database tests skipped unless `DATAFLOW_TEST_POSTGRES` / `DATAFLOW_TEST_MYSQL` are set, see `tests/test_db_sources.py`) and 199 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.
@@ -662,6 +677,7 @@ Current suite: 410 backend tests (1 skipped without PyYAML, and 2 live database 
 - The project export refuses to build if anything that looks like a Databricks token is in it.
 - AI-suggested SQL goes through the same read-only check as the assistant before it is shown.
 - The AI Pipeline Builder sends the model only column names, types and up to 20 sample rows, never a whole file or any credential, and never accepts custom SQL from it.
+- The SQL Editor runs only checked read-only queries (one SELECT, no writes, no table or risky functions), caps rows and time, and is closed to guests.
 - Database logins are kept in Databricks secrets, sessions are switched to read-only, only DataFlow-built `SELECT`s are sent, and only public database hosts are allowed. The scheduled-pull endpoint needs `CRON_SECRET` and is off without it.
 
 ## Project structure

@@ -17,6 +17,7 @@ import {
   Bell,
   Globe,
   MonitorPlay,
+  SquareTerminal,
 } from 'lucide-react'
 
 // Single source of truth for every module in the app.
@@ -38,6 +39,8 @@ export const navigationItems = [
     description: 'Build interactive charts and KPI cards from Gold tables.' },
   { path: '/bi', label: 'BI Dashboards', icon: MonitorPlay, phase: 38,
     description: 'Databricks AI/BI dashboards on Gold, embedded live here and on the showcase site.' },
+  { path: '/sql', label: 'SQL Editor', icon: SquareTerminal, phase: 42,
+    description: 'Query every catalog you can read, like the Databricks SQL editor: read-only, with tabs, history and charts.' },
   { path: '/assistant', label: 'AI Data Assistant', icon: Bot, phase: 9,
     description: 'Ask questions about your datasets in plain English.' },
   { path: '/builder', label: 'AI Pipeline Builder', icon: Sparkles, phase: 14,

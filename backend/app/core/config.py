@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     # Shared secret for the hourly GitHub Actions call that runs scheduled pulls. Empty: that endpoint is off.
     cron_secret: SecretStr = SecretStr("")
 
+    # SQL Editor (Phase 42): read-only queries over every catalog the login can read
+    sql_editor_max_rows: int = 1000
+    sql_editor_timeout_seconds: int = 120
+
     # File upload rules (override in .env, no code change needed)
     upload_max_mb: int = 50
     upload_allowed_extensions: str = "csv,json,xlsx,parquet"
