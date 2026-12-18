@@ -1,5 +1,6 @@
 """SQL Editor: read-only check over every catalog, row cap, values, catalog browser and saved queries.
 Databricks is faked; nothing here talks to a workspace."""
+import re
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -151,6 +152,30 @@ def test_saved_queries(saved):
     assert saved == {}
 
 
+# ---------- several statements ----------
+def test_split_runs_statements_in_order_and_ignores_semicolons_in_strings_and_comments():
+    text = ("-- notes; not a statement\nSELECT * FROM dataflow.bronze.products;\n"
+            "SELECT ';' AS x FROM orders_cat.s.orders /* ; */;\n\n-- trailing comment only")
+    assert svc.split(text) == [
+        {"sql": "-- notes; not a statement\nSELECT * FROM dataflow.bronze.products", "line": 2},
+        {"sql": "SELECT ';' AS x FROM orders_cat.s.orders /* ; */", "line": 3},
+    ]
+    assert svc.split("SELECT 1") == [{"sql": "SELECT 1", "line": 1}]
+
+
+@pytest.mark.parametrize("sql, message", [
+    ("SELECT 1;\nDROP TABLE a.b.c", "Statement 2 (line 2)"),
+    ("SELECT 1; SELECT * FROM orders", "ambiguous"),
+    ("DROP TABLE a.b.c", "read-only"),
+    ("-- nothing here;", "empty"),
+    ("SELECT 'open", "could not be read"),
+    (";".join(["SELECT 1"] * 21), "at most 20"),
+])
+def test_split_checks_every_statement_before_anything_runs(sql, message):
+    with pytest.raises(UnsafeSQL, match=re.escape(message)):
+        svc.split(sql)
+
+
 # ---------- API ----------
 def test_api_and_guests(monkeypatch, warehouse):
     s = get_settings()
@@ -168,4 +193,7 @@ def test_api_and_guests(monkeypatch, warehouse):
     assert bad.status_code == 400 and "read-only" in bad.json()["detail"]
     assert client.get("/api/sql/catalogs", headers=guest).status_code == 403  # guests can't browse every catalog
     assert client.post("/api/sql/run", json={"sql": "SELECT 1"}).status_code == 401
+    split = client.post("/api/sql/split", json={"sql": "SELECT 1; SELECT 2"}, headers=admin)
+    assert split.json() == {"statements": [{"sql": "SELECT 1", "line": 1}, {"sql": "SELECT 2", "line": 1}]}
+    assert client.post("/api/sql/split", json={"sql": "SELECT 1"}, headers=guest).status_code == 403
     assert client.post("/api/sql/format", json={"sql": "select 1"}, headers=admin).json() == {"sql": "SELECT\n  1"}

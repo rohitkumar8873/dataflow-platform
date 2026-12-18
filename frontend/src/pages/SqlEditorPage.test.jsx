@@ -1,11 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import SqlEditorPage from './SqlEditorPage'
-import { deleteSavedQuery, formatSql, listSavedQueries, runSql, saveQuery } from '../services/sqlEditorService'
+import { deleteSavedQuery, formatSql, listSavedQueries, runSql, saveQuery, splitSql } from '../services/sqlEditorService'
 import { getRole } from '../services/authToken'
 
 vi.mock('../services/sqlEditorService', () => ({
-  runSql: vi.fn(), formatSql: vi.fn(), listSavedQueries: vi.fn(), saveQuery: vi.fn(), deleteSavedQuery: vi.fn(),
+  runSql: vi.fn(), splitSql: vi.fn(), formatSql: vi.fn(), listSavedQueries: vi.fn(), saveQuery: vi.fn(), deleteSavedQuery: vi.fn(),
   listCatalogs: vi.fn(() => Promise.resolve(['dataflow'])), listSchemas: vi.fn(), listTables: vi.fn(), listColumns: vi.fn(),
 }))
 vi.mock('../services/authToken', () => ({ getRole: vi.fn(() => 'admin'), getWorkspace: vi.fn(() => null) }))
@@ -24,6 +24,7 @@ describe('SqlEditorPage', () => {
     vi.clearAllMocks()
     localStorage.clear()
     runSql.mockResolvedValue(result)
+    splitSql.mockImplementation((sql) => Promise.resolve(sql.split(';').map((s) => s.trim()).filter(Boolean).map((s) => ({ sql: s, line: 1 }))))
   })
 
   it('runs the query, shows rows and keeps it in history', async () => {
@@ -62,6 +63,39 @@ describe('SqlEditorPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Saved queries/ }))
     fireEvent.click(await screen.findByLabelText('Delete One'))
     await waitFor(() => expect(deleteSavedQuery).toHaveBeenCalledWith('One'))
+  })
+
+  it('runs several statements one by one, each with its own result', async () => {
+    runSql.mockImplementation((sql) => Promise.resolve({ ...result, rows: [[sql.endsWith('1') ? 1 : 2]] }))
+    render(<SqlEditorPage />)
+    fireEvent.change(screen.getByLabelText('SQL editor'), { target: { value: 'SELECT 1; SELECT 2;' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+    const second = await screen.findByRole('tab', { name: /Result 2 · 1 rows/ })
+    expect(second).toHaveAttribute('aria-selected', 'true')
+    expect(runSql.mock.calls.map((c) => c[0])).toEqual(['SELECT 1', 'SELECT 2'])
+    expect(screen.getByRole('cell', { name: '2' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: /Result 1/ }))
+    expect(screen.queryByRole('cell', { name: '2' })).not.toBeInTheDocument()
+  })
+
+  it('stops at the first failing statement and skips the rest', async () => {
+    runSql.mockResolvedValueOnce(result).mockRejectedValueOnce(new Error('[TABLE_OR_VIEW_NOT_FOUND] nope'))
+    render(<SqlEditorPage />)
+    fireEvent.change(screen.getByLabelText('SQL editor'), { target: { value: 'SELECT 1; SELECT x; SELECT 3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+    expect(await screen.findByText(/Statement 2 \(line 1\): \[TABLE_OR_VIEW_NOT_FOUND\]/)).toBeInTheDocument()
+    expect(runSql).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByRole('tab', { name: /Result 3 · not run/ }))
+    expect(screen.getByText(/Not run, because an earlier statement failed/)).toBeInTheDocument()
+  })
+
+  it('runs nothing when the check refuses a statement', async () => {
+    splitSql.mockRejectedValue(new Error('Statement 2 (line 2): read-only. Nothing was run.'))
+    render(<SqlEditorPage />)
+    fireEvent.change(screen.getByLabelText('SQL editor'), { target: { value: 'SELECT 1;\nDROP TABLE a.b.c' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+    expect(await screen.findByText(/Nothing was run/)).toBeInTheDocument()
+    expect(runSql).not.toHaveBeenCalled()
   })
 
   it('is closed to guests', () => {

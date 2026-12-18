@@ -625,7 +625,7 @@ ALTER ROLE db_datareader ADD MEMBER dataflow_reader;
 
 ## Phase 42: SQL Editor
 
-- **SQL Editor** (left menu) works like the Databricks SQL editor. On the left, a catalog browser lists every catalog the Databricks login can read: open a catalog, schema and table to see columns and types, and click any name to put it into the query (names that need them get backticks). On the right: query tabs, the editor (CodeMirror 6, MIT: highlighting, line numbers, bracket matching, autocomplete of keywords and of every table and column you have opened), **Run** or Ctrl/Cmd+Enter (only the selected text if you select some), **Format**, **Save**, **Saved queries** and **History**.
+- **SQL Editor** (left menu) works like the Databricks SQL editor. On the left, a catalog browser lists every catalog the Databricks login can read: open a catalog, schema and table to see columns and types, and click any name to put it into the query (names that need them get backticks). On the right: query tabs, the editor (CodeMirror 6, MIT: highlighting, line numbers, bracket matching, autocomplete of keywords and of every table and column you have opened), **Run** or Ctrl/Cmd+Enter (only the selected text if you select some; several statements separated by `;` run one after another, see Phase 42.1), **Format**, **Save**, **Saved queries** and **History**.
 - **Results** come back in a grid with the row count and run time: click a column to sort, **Download CSV**, or switch to **Chart** (bar, line, pie or KPI; pick the label column and a number column, summed per label).
 - **Read-only:** every query is parsed and checked with the same sqlglot guard as the AI assistant: exactly one `SELECT` (`WITH`, `UNION` and `VALUES` too), nothing that writes or changes anything (`INSERT`, `UPDATE`, `DELETE`, `MERGE`, `CREATE`, `DROP`, `ALTER`, `GRANT`, `SET`, `USE`...), no table functions (`read_files`...) and no risky functions (`secret`, `http_request`...). Comments are fine in the editor; they are left out of the SQL that runs. Tables are written `catalog.schema.table`, or `schema.table` for the project's catalog. At most 1,000 rows come back (`SQL_EDITOR_MAX_ROWS`; a bigger `LIMIT` is capped and the grid says so) and the warehouse stops a query after 2 minutes (`SQL_EDITOR_TIMEOUT_SECONDS`). Which catalogs can be read is decided by Unity Catalog permissions of the Databricks login.
 - **Who can use it:** the admin login and connected users (on their own workspace). Guests can't: the page says so and the backend answers 403 on `/api/sql/`.
@@ -634,6 +634,17 @@ ALTER ROLE db_datareader ADD MEMBER dataflow_reader;
 - New routes: `POST /api/sql/run`, `POST /api/sql/format`, `GET /api/sql/catalogs`, `GET /api/sql/schemas?catalog=`, `GET /api/sql/tables?catalog=&schema=`, `GET /api/sql/columns?catalog=&schema=&table=`, `GET /api/sql/saved`, `PUT|DELETE /api/sql/saved/{name}`.
 
 **How to use:** **SQL Editor** → open `samples` → `nyctaxi` → `trips` in the browser (or your own Gold tables) → write a query such as `SELECT pickup_zip, count(*) AS trips FROM samples.nyctaxi.trips GROUP BY 1 ORDER BY 2 DESC` → Ctrl/Cmd+Enter → sort the grid, **Chart** or **Download CSV** → **Save** to keep it.
+
+**How to connect:** Nothing new.
+
+## Phase 42.1: Run several statements
+
+- Like the Databricks SQL editor, **Run** with several statements separated by `;` runs them one after another, top to bottom (up to 20). Each gets its own **Result** tab under the editor with its row count; the last one opens when the run ends, and you can click any tab to see its rows.
+- Every statement is checked before any of them runs, so one write anywhere means nothing runs and the error names the statement and its line. If a statement fails on Databricks, the run stops there: its tab shows the error, earlier results stay, and later statements are marked "not run".
+- Semicolons inside strings and comments don't split a statement. Selecting text still runs only the selection.
+- New route: `POST /api/sql/split` (splits and checks; the editor then runs each statement with `POST /api/sql/run`).
+
+**How to use:** **SQL Editor** → write `SELECT * FROM dataflow.bronze.products;` and `SELECT * FROM dataflow.bronze.orders;` on two lines → **Run** → switch between **Result 1** and **Result 2**.
 
 **How to connect:** Nothing new.
 
@@ -665,7 +676,7 @@ Leave `APP_PASSWORD` empty locally, which switches login off.
 cd backend && pytest -m integration   # optional live Databricks tests
 ```
 
-Current suite: 446 backend tests (1 skipped without PyYAML, and 2 live database tests skipped unless `DATAFLOW_TEST_POSTGRES` / `DATAFLOW_TEST_MYSQL` are set, see `tests/test_db_sources.py`) and 199 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
+Current suite: 456 backend tests (1 skipped without PyYAML, and 2 live database tests skipped unless `DATAFLOW_TEST_POSTGRES` / `DATAFLOW_TEST_MYSQL` are set, see `tests/test_db_sources.py`) and 202 frontend tests. CI also fails if any layer file in `bundle/src/` (`bronze_pipeline.py`, `silver_pipeline.py`, `gold_pipeline.py`) drifts from `backend/pipelines/`.
 
 ## Security notes
 - Never commit `backend/.env`. Only `.env.example` files are tracked.

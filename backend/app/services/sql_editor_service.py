@@ -15,7 +15,9 @@ from decimal import Decimal
 
 import sqlglot
 from databricks.sql.exc import Error as SqlError
-from sqlglot.errors import ParseError
+from sqlglot.dialects.dialect import Dialect
+from sqlglot.errors import ParseError, TokenError
+from sqlglot.tokens import TokenType
 
 from app.core.ai_sql_guard import DIALECT, UnsafeSQL, parse_editor_query
 from app.core.config import get_settings
@@ -23,6 +25,7 @@ from app.services import databricks_service
 from app.services.databricks_service import quote_identifier
 
 MAX_SQL_CHARS = 50_000
+MAX_STATEMENTS = 20
 MAX_SAVED = 200
 NAME_RE = re.compile(r"^[\w .()\-]{1,80}$")
 
@@ -62,6 +65,41 @@ def checked_sql(sql: str) -> tuple[str, int | None]:
     if written is None or written > s.sql_editor_max_rows:
         tree = tree.limit(s.sql_editor_max_rows + 1)  # one extra row tells us the result was cut
     return tree.sql(dialect=DIALECT, comments=False), written
+
+
+def split(sql: str) -> list[dict]:
+    """Split the editor text into statements at top-level semicolons (not ones inside strings or comments),
+    like Run in the Databricks SQL editor. Every statement is checked before any of them runs, so one write
+    anywhere stops the whole run. Comment-only pieces are skipped. Returns [{"sql", "line"}] in order."""
+    text = sql or ""
+    if len(text) > MAX_SQL_CHARS:
+        raise ValueError(f"The SQL is longer than {MAX_SQL_CHARS:,} characters.")
+    try:
+        tokens = Dialect.get_or_raise(DIALECT).tokenize(text)
+    except TokenError as exc:
+        raise UnsafeSQL(f"The SQL could not be read: {str(exc).splitlines()[0]}") from exc
+    pieces, start, first = [], 0, None
+    for token in tokens:
+        if token.token_type == TokenType.SEMICOLON:
+            if first is not None:
+                pieces.append((text[start:token.start].strip(), first.line))
+            start, first = token.end + 1, None
+        elif first is None:
+            first = token
+    if first is not None:
+        pieces.append((text[start:].strip(), first.line))
+    if not pieces:
+        raise UnsafeSQL("The SQL is empty.")
+    if len(pieces) > MAX_STATEMENTS:
+        raise UnsafeSQL(f"Run at most {MAX_STATEMENTS} statements at a time ({len(pieces)} found).")
+    for number, (piece, line) in enumerate(pieces, 1):
+        try:
+            checked_sql(piece)
+        except ValueError as exc:
+            if len(pieces) == 1:
+                raise
+            raise UnsafeSQL(f"Statement {number} (line {line}): {exc} Nothing was run.") from None
+    return [{"sql": piece, "line": line} for piece, line in pieces]
 
 
 def _sql_error(error: Exception) -> str:

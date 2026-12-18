@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BookMarked, History, Play, Plus, Save, Trash2, WandSparkles, X } from 'lucide-react'
+import { BookMarked, CircleAlert, CircleCheck, CircleDashed, History, LoaderCircle, Play, Plus, Save, Trash2, WandSparkles, X } from 'lucide-react'
 import CatalogBrowser from '../components/sql/CatalogBrowser'
 import ResultsGrid from '../components/sql/ResultsGrid'
 import SqlEditor from '../components/sql/SqlEditor'
-import { deleteSavedQuery, formatSql, listSavedQueries, runSql, saveQuery } from '../services/sqlEditorService'
+import { deleteSavedQuery, formatSql, listSavedQueries, runSql, saveQuery, splitSql } from '../services/sqlEditorService'
 import { getRole } from '../services/authToken'
 import { getCatalog } from '../services/catalogChoice'
 import { addHistory, loadHistory, loadTabs, newTab, storeTabs } from '../utils/sqlEditor'
@@ -25,9 +25,35 @@ function SidePanel({ title, onClose, children }) {
   )
 }
 
+const STATUS_ICON = {
+  pending: <CircleDashed className="h-3.5 w-3.5 text-slate-400" />,
+  running: <LoaderCircle className="h-3.5 w-3.5 animate-spin text-indigo-600" />,
+  done: <CircleCheck className="h-3.5 w-3.5 text-emerald-600" />,
+  error: <CircleAlert className="h-3.5 w-3.5 text-red-600" />,
+  skipped: <CircleDashed className="h-3.5 w-3.5 text-slate-300" />,
+}
+const runLabel = (r) => ({
+  pending: 'waiting', running: 'running…', done: `${r.result?.row_count} rows`, error: 'failed', skipped: 'not run',
+}[r.status])
+
+// One result tab per statement when Run covers several, like the Databricks SQL editor
+function StatementTabs({ runs, active, onPick }) {
+  return (
+    <div className="flex flex-wrap gap-1" role="tablist" aria-label="Statement results">
+      {runs.map((r, i) => (
+        <button key={i} type="button" role="tab" aria-selected={i === active} onClick={() => onPick(i)} title={r.sql}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${
+            i === active ? 'border-indigo-300 bg-indigo-50 text-indigo-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}>
+          {STATUS_ICON[r.status]} Result {i + 1} <span className="text-slate-400">· {runLabel(r)}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export default function SqlEditorPage() {
   const [tabs, setTabs] = useState(loadTabs)
-  const [results, setResults] = useState({}) // tab id -> { result } or { error }
+  const [results, setResults] = useState({}) // tab id -> { error } or { runs: [{ sql, line, status, result|error }], active }
   const [running, setRunning] = useState(null)
   const [schema, setSchema] = useState({})
   const [panel, setPanel] = useState('') // '', 'saved' or 'history'
@@ -39,6 +65,7 @@ export default function SqlEditorPage() {
   const project = getCatalog() || 'dataflow'
   const tab = tabs.list.find((t) => t.id === tabs.active) ?? tabs.list[0]
   const outcome = results[tab.id]
+  const shown = outcome?.runs ? outcome.runs[outcome.active] : outcome
 
   useEffect(() => storeTabs(tabs), [tabs])
   const onSchemaChange = useCallback((tree) => setSchema(tree), [])
@@ -60,19 +87,43 @@ export default function SqlEditorPage() {
     const sql = (text ?? editor.current?.runText() ?? tab.sql).trim()
     if (!sql || running) return
     const id = tab.id
+    const put = (outcome) => setResults((r) => ({ ...r, [id]: outcome }))
     setRunning(id)
     setNote('')
+    put({})
     try {
-      const result = await runSql(sql)
-      setResults((r) => ({ ...r, [id]: { result } }))
-      setHistory(addHistory({ sql, at: new Date().toISOString(), rows: result.row_count, ok: true }))
-    } catch (e) {
-      setResults((r) => ({ ...r, [id]: { error: e.message } }))
-      setHistory(addHistory({ sql, at: new Date().toISOString(), ok: false }))
+      let statements
+      try {
+        statements = await splitSql(sql) // every statement is checked before any of them runs
+      } catch (e) {
+        put({ error: e.message })
+        setHistory(addHistory({ sql, at: new Date().toISOString(), ok: false }))
+        return
+      }
+      const runs = statements.map((s) => ({ ...s, status: 'pending' }))
+      const show = (active) => put({ runs: runs.map((r) => ({ ...r })), active })
+      for (let i = 0; i < runs.length; i += 1) {
+        runs[i].status = 'running'
+        show(i)
+        try {
+          runs[i].result = await runSql(runs[i].sql)
+          runs[i].status = 'done'
+          setHistory(addHistory({ sql: runs[i].sql, at: new Date().toISOString(), rows: runs[i].result.row_count, ok: true }))
+        } catch (e) {
+          runs[i].error = runs.length > 1 ? `Statement ${i + 1} (line ${runs[i].line}): ${e.message}` : e.message
+          runs[i].status = 'error'
+          runs.slice(i + 1).forEach((r) => { r.status = 'skipped' })
+          setHistory(addHistory({ sql: runs[i].sql, at: new Date().toISOString(), ok: false }))
+          show(i)
+          return
+        }
+      }
+      show(runs.length - 1)
     } finally {
       setRunning(null)
     }
   }
+  const pickRun = (active) => setResults((r) => ({ ...r, [tab.id]: { ...r[tab.id], active } }))
 
   const tidy = async () => {
     try {
@@ -150,7 +201,7 @@ export default function SqlEditorPage() {
             className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
             <Play className="h-4 w-4" /> {running === tab.id ? 'Running…' : 'Run'}
           </button>
-          <span className="text-xs text-slate-500">Ctrl/Cmd + Enter · runs only the selection if you select text</span>
+          <span className="text-xs text-slate-500">Ctrl/Cmd + Enter · runs every statement in order, or only the selection if you select text</span>
           <div className="ml-auto flex flex-wrap gap-2">
             <button type="button" onClick={tidy} className={BUTTON}><WandSparkles className="h-4 w-4" /> Format</button>
             <button type="button" onClick={() => setNaming(tab.savedName ?? '')} className={BUTTON}><Save className="h-4 w-4" /> Save</button>
@@ -208,14 +259,22 @@ export default function SqlEditorPage() {
           schema={schema} defaultSchema={undefined} />
         <p className="text-xs text-slate-500">
           Read-only: SELECT, WITH, UNION and VALUES over any catalog you can read. Write <code>catalog.schema.table</code>
-          {' '}(or <code>schema.table</code> for the {project} catalog). Up to 1,000 rows come back; a query stops after 2 minutes.
+          {' '}(or <code>schema.table</code> for the {project} catalog). Separate statements with <code>;</code> to run up to 20 in
+          one go, each with its own result. Up to 1,000 rows come back per statement; a statement stops after 2 minutes.
         </p>
 
-        {running === tab.id && <p className="text-sm text-slate-500">Running… the SQL warehouse may take a minute to start.</p>}
-        {outcome?.error && (
-          <pre className="whitespace-pre-wrap rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">{outcome.error}</pre>
+        {outcome?.runs?.length > 1 && <StatementTabs runs={outcome.runs} active={outcome.active} onPick={pickRun} />}
+        {running === tab.id && shown?.status !== 'done' && (
+          <p className="text-sm text-slate-500">
+            {outcome?.runs?.length > 1 ? `Running statement ${outcome.active + 1} of ${outcome.runs.length}… ` : 'Running… '}
+            the SQL warehouse may take a minute to start.
+          </p>
         )}
-        {outcome?.result && <ResultsGrid key={`${tab.id}-${outcome.result.elapsed_ms}`} result={outcome.result} />}
+        {shown?.status === 'skipped' && <p className="text-sm text-slate-500">Not run, because an earlier statement failed.</p>}
+        {shown?.error && (
+          <pre className="whitespace-pre-wrap rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">{shown.error}</pre>
+        )}
+        {shown?.result && <ResultsGrid key={`${tab.id}-${outcome.active ?? 0}-${shown.result.elapsed_ms}`} result={shown.result} />}
       </section>
     </div>
   )

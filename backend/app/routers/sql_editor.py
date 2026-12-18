@@ -18,6 +18,12 @@ def run(body: SqlBody):
     return svc.run(body.sql)
 
 
+@router.post("/split")
+def split(body: SqlBody):
+    """Split editor text into statements and check every one of them, before the editor runs them one by one."""
+    return {"statements": svc.split(body.sql)}
+
+
 @router.post("/format")
 def format_sql(body: SqlBody):
     return {"sql": svc.format_sql(body.sql)}
